@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.2.0 — 2026-12-11
+
+- Add compact SMD3 region editing from canonical block words, retaining unchanged sectors exactly.
+- Add an optional Linux Node-API liblz4 batch codec for v7 reads and writes.
+- Add versioned compressed batches and binary segment frames for compact SMD3 transport.
+
 ## 2.1.3 — 2026-12-11
 
 - Use native CRC32 for ZIP blueprint and skin validation and ZIP rewrites.

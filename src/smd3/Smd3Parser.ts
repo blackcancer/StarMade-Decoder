@@ -16,6 +16,7 @@
  * @author InitSysRev
  * @version 1.5.0
  */
+import os from 'node:os';
 import { inflateSync } from 'node:zlib';
 import { decodeLz4Block } from './Lz4Block.js';
 import { DecodeError, boundedInteger, reportDecodeFailure } from '../core/DecodeError.js';
@@ -157,7 +158,7 @@ function parseSegment(b: Buffer, normals: IcoSideNormals | undefined, legacyBE: 
 }
 
 /** Decodes all on-disk representations directly to canonical block words. */
-function parseSegmentWords(b: Buffer, normals: IcoSideNormals | undefined, legacyBE: boolean):
+function parseSegmentWords(b: Buffer, normals: IcoSideNormals | undefined, legacyBE: boolean, nativeWords?: Buffer):
   Omit<SegmentData, 'blocks'> & { words: Uint32Array } {
   const need = (size: number): void => {
     if (!Number.isSafeInteger(size) || size < 0 || size > b.length) throw new DecodeError('E_TRUNCATED', 'Segment payload exceeds its declared size');
@@ -229,7 +230,7 @@ function parseSegmentWords(b: Buffer, normals: IcoSideNormals | undefined, legac
       // RemoteSegment.serializeLZ4 writes the preceding header size (22),
       // not the compressed byte count. The region table bounds the LZ4 block.
       if (storedSize !== 22 && storedSize !== b.length - 26) throw new DecodeError('E_FORMAT', 'Invalid v7 LZ4 record header');
-      inflated = decodeLz4Block(b.subarray(26), expected);
+      inflated = nativeWords ?? decodeLz4Block(b.subarray(26), expected);
     } else {
       if (storedSize <= 0) throw new DecodeError('E_FORMAT', 'Invalid compressed segment length');
       need(26 + storedSize);
@@ -240,11 +241,16 @@ function parseSegmentWords(b: Buffer, normals: IcoSideNormals | undefined, legac
       }
       if (inflated.length !== expected) throw new DecodeError('E_FORMAT', `Expected ${expected} inflated segment bytes, got ${inflated.length}`);
     }
-    for (let i = 0; i < BLOCK_COUNT; i++) {
-      const word = width === 4 ? (legacyBE ? inflated.readUInt32BE(i * 4) : inflated.readUInt32LE(i * 4)) :
-        canonicalWord(inflated.readUIntLE(i * 3, 3), version);
-      words[i] = word;
-      blockCount += Number((word & 0x1fff) !== 0);
+    if (nativeWords && os.endianness() === 'LE') {
+      inflated.copy(Buffer.from(words.buffer));
+      for (let index = 0; index < BLOCK_COUNT; index++) blockCount += Number((words[index] & 0x1fff) !== 0);
+    } else {
+      for (let i = 0; i < BLOCK_COUNT; i++) {
+        const word = width === 4 ? (legacyBE ? inflated.readUInt32BE(i * 4) : inflated.readUInt32LE(i * 4)) :
+          canonicalWord(inflated.readUIntLE(i * 3, 3), version);
+        words[i] = word;
+        blockCount += Number((word & 0x1fff) !== 0);
+      }
     }
   } else {
     throw new DecodeError('E_UNSUPPORTED', `Unknown SMD3 data type ${dataByte}`);
@@ -253,10 +259,10 @@ function parseSegmentWords(b: Buffer, normals: IcoSideNormals | undefined, legac
 }
 
 /** Compact one already bounded record for demand-driven readers. */
-export function decodeSmd3RecordWords(record: Buffer, options: Smd3ParseOptions = {}):
+export function decodeSmd3RecordWords(record: Buffer, options: Smd3ParseOptions = {}, nativeWords?: Buffer):
   Omit<SegmentData, 'blocks'> & { words: Uint32Array } {
   const normals = options.sideNormals ? normalizeIcoSideNormals(options.sideNormals) : undefined;
-  return parseSegmentWords(record, normals, options.legacyV7ZlibBigEndian === true);
+  return parseSegmentWords(record, normals, options.legacyV7ZlibBigEndian === true, nativeWords);
 }
 
 /**

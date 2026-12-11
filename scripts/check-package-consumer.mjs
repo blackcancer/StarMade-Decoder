@@ -25,6 +25,9 @@ try {
     'Published package must not contain Java sources or binaries');
   assert.ok(packed[0].files.some(f => f.path === 'dist/index.js'));
   assert.ok(packed[0].files.some(f => f.path === 'dist/index.d.ts'));
+  assert.ok(packed[0].files.some(f => f.path === 'native/smd3-lz4.c'));
+  assert.ok(!packed[0].files.some(f => f.path.endsWith('.node')));
+  assert.ok(packed[0].files.some(f => f.path === 'scripts/build-native-lz4.mjs'));
   const consumer = path.join(temp, 'consumer'); fs.mkdirSync(consumer);
   fs.writeFileSync(path.join(consumer, 'package.json'), JSON.stringify({ name: 'decoder-smoke-consumer', private: true, type: 'module' }));
   npm(['install', '--omit=dev', '--ignore-scripts', '--no-audit', '--no-fund', path.join(temp, packed[0].filename)], consumer);

@@ -74,6 +74,11 @@ jobs:
           set -o pipefail
           python -m pip install lz4==4.4.5
           python scripts/check-lz4-interop.py 2>&1 | tee validation/lz4-interop.log
+      - name: Native Node-API LZ4 qualification
+        if: matrix.node == '22'
+        run: |
+          npm run build:native
+          node scripts/check-native-lz4.mjs
       - name: Verify validation did not modify tracked files
         run: git diff --exit-code
       - name: Preserve validation evidence

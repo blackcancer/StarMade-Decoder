@@ -145,3 +145,11 @@ export type { BlueprintModelOptions } from './BlueprintModel.js';
 
 export { BlueprintModMappings } from './BlueprintModMappings.js';
 export type { NamespacedBlockMapping, ModMappingOptions } from './BlueprintModMappings.js';
+
+export { CompactSmd3Document } from './CompactSmd3Document.js';
+export type { CompactSmd3Options, CompactSmd3Segment } from './CompactSmd3Document.js';
+export { loadNativeSmd3Lz4 } from './NativeLz4.js';
+export type { Smd3Lz4Codec } from './NativeLz4.js';
+export { encodeCompactBatch, decodeCompactBatch, streamCompactBatches } from './CompactTransfer.js';
+export { encodeCompactSegment, decodeCompactSegment } from './CompactTransfer.js';
+export type { CompactSegmentFrame } from './CompactTransfer.js';
