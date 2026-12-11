@@ -1,9 +1,8 @@
 /** @fileoverview Bounded random-access ZIP32 index for .sment demand reads. */
 import fs from 'node:fs';
 import path from 'node:path';
-import { createInflateRaw, inflateRawSync } from 'node:zlib';
+import { crc32, createInflateRaw, inflateRawSync } from 'node:zlib';
 import { DecodeError, boundedInteger } from '../core/DecodeError.js';
-import { crc32 } from './BlueprintReadContext.js';
 import type { BlueprintStreamOptions } from './BlueprintStream.js';
 
 /** A validated central record sufficient to locate one complete entry. */
@@ -210,7 +209,7 @@ export class ZipStreamIndex {
           if (size > entry.size || size > this.maxEntryBytes) {
             throw new DecodeError('E_LIMIT', 'ZIP entry inflated beyond declared byte budget', { path: entry.name });
           }
-          checksum = crc32(bytes, checksum ^ 0xffffffff);
+          checksum = crc32(bytes, checksum);
           yield bytes;
         }
       } catch (cause) {

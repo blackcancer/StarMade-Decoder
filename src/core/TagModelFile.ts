@@ -15,7 +15,7 @@ export class TagModelFile {
   /** Validates and snapshots a supplied tree; only an explicit file read has a source envelope. */
   constructor(root: Tag, options: TagReadOptions = {}, private readonly document?: TagDocument, originalBytes?: Buffer) {
     this.options = Object.freeze(tagModelOptions(options)); this.bytes = writeTo(root, this.options);
-    this.originalBytes = Buffer.from(originalBytes ?? this.bytes);
+    this.originalBytes = originalBytes ? Buffer.from(originalBytes) : this.bytes;
     this.encodedFile = document ? document.toBuffer(root) : this.bytes;
     Object.freeze(this);
   }

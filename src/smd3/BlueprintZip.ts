@@ -3,9 +3,9 @@
  * Java's FolderZipper uses ZipOutputStream with UTF-8 names and DEFLATE data
  * descriptors. Both those records and ordinary stored ZIP entries are retained.
  */
-import { deflateRawSync, inflateRawSync } from 'node:zlib';
+import { crc32, deflateRawSync, inflateRawSync } from 'node:zlib';
 import { boundedInteger, DecodeError } from '../core/DecodeError.js';
-import { BlueprintReadContext, crc32 } from './BlueprintReadContext.js';
+import { BlueprintReadContext } from './BlueprintReadContext.js';
 import type { BlueprintParseOptions } from './BlueprintReadContext.js';
 
 /** One validated central-directory entry and its complete physical local record. */

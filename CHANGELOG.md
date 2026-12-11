@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.1.3 — 2026-12-11
+
+- Use native CRC32 for ZIP blueprint and skin validation and ZIP rewrites.
+- Count occupied SMD3 blocks during decoding and reuse each packed palette word.
+- Share identical private initial Tag snapshots to reduce retained buffer memory.
+- Record archive and Tag model measurements in `docs/TAG_ZIP_PERFORMANCE.md`.
+
 ## 2.1.2 — 2026-12-11
 
 - Stage and atomically publish custom block configuration writes. Carry the loaded XML revision through immutable catalogue edits and return `E_CONFLICT` when it is stale.

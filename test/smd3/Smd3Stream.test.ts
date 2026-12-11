@@ -170,3 +170,34 @@ describe('Smd3Stream', () => {
     }
   });
 });
+
+describe('SMD3 compact occupancy', () => {
+  it('counts v6 and v7 bitmap cells at packed-word boundaries, preserving air flags', async () => {
+    const slots = [0, 7, 8, 15, 16, BLOCK_COUNT - 1];
+    for (const version of [6, 7]) {
+      const record = Buffer.alloc(38 + (BLOCK_COUNT / 8) * 4);
+      record[0] = version;
+      record[21] = 4;
+      record.writeInt32BE(3, 22);
+      record.writeInt32BE(2, 26);
+      record.writeUInt32BE(version === 6 ? 1 << 18 : 1 << 20, 30);
+      record.writeUInt32BE(77, 34);
+      for (const slot of slots) {
+        const offset = 38 + (slot >> 3) * 4;
+        record.writeUInt32BE((record.readUInt32BE(offset) | (1 << ((slot & 7) * 4))) >>> 0, offset);
+      }
+      const region = Buffer.alloc(HEADER_SIZE + record.length);
+      region.writeInt16BE(1, 4);
+      region.writeUInt16BE(record.length, 6);
+      record.copy(region, HEADER_SIZE);
+      const stream = streamSmd3(region);
+      const event = (await stream.next()).value;
+      assert.equal(event?.kind, 'segment');
+      assert.equal(event.blockCount, slots.length);
+      assert.equal(event.words[1], 1 << 20);
+      for (const slot of slots) assert.equal(event.words[slot], 77);
+      assert.equal((await stream.next()).value?.status, 'complete');
+      await stream.return(undefined);
+    }
+  });
+});

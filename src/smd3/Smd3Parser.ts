@@ -169,8 +169,9 @@ function parseSegmentWords(b: Buffer, normals: IcoSideNormals | undefined, legac
   const x = b.readInt32BE(9), y = b.readInt32BE(13), z = b.readInt32BE(17);
   const dataByte = b[21];
   const words = new Uint32Array(BLOCK_COUNT);
+  let blockCount = 0;
   if (dataByte === DATA_EMPTY) {
-    // The allocated typed array already represents 32,768 empty blocks.
+    // Zero-initialized words already represent empty blocks.
   } else if (dataByte === DATA_SINGLE || dataByte === DATA_SINGLE_SIDE_EDGE) {
     need(26);
     if (version < 6) throw new DecodeError('E_UNSUPPORTED', 'Pre-v6 optimized segments require game migration context');
@@ -179,12 +180,20 @@ function parseSegmentWords(b: Buffer, normals: IcoSideNormals | undefined, legac
     }
     const word = b.readUInt32BE(22);
     const compact = canonicalWord(word, version);
-    for (let i = 0; i < BLOCK_COUNT; i++) {
-      const inside = dataByte === DATA_SINGLE || isPointInIcoSide(
-        ((i & 31) - 16 + x) | 0, (((i >> 5) & 31) - 16 + y) | 0,
-        (((i >> 10) & 31) - 16 + z) | 0, normals!,
-      );
-      words[i] = inside ? compact : 0;
+    const filled = Number((compact & 0x1fff) !== 0);
+    if (dataByte === DATA_SINGLE) {
+      words.fill(compact);
+      blockCount = filled * BLOCK_COUNT;
+    } else {
+      for (let i = 0; i < BLOCK_COUNT; i++) {
+        if (isPointInIcoSide(
+          ((i & 31) - 16 + x) | 0, (((i >> 5) & 31) - 16 + y) | 0,
+          (((i >> 10) & 31) - 16 + z) | 0, normals!,
+        )) {
+          words[i] = compact;
+          blockCount += filled;
+        }
+      }
     }
   } else if (dataByte === DATA_BITMAP) {
     need(30);
@@ -198,11 +207,17 @@ function parseSegmentWords(b: Buffer, normals: IcoSideNormals | undefined, legac
     const start = 30 + count * 4;
     need(start + (BLOCK_COUNT >> shift) * 4);
     const palette = Array.from({ length: count }, (_, i) => canonicalWord(b.readUInt32BE(30 + i * 4), version));
-    for (let i = 0; i < BLOCK_COUNT; i++) {
-      const packed = b.readUInt32BE(start + (i >> shift) * 4);
-      const index = (packed >>> ((i & ((1 << shift) - 1)) * bits)) & mask;
-      if (index >= count) throw new DecodeError('E_FORMAT', `Bitmap palette index ${index} is out of range`);
-      words[i] = palette[index];
+    const cellsPerWord = 1 << shift;
+    const occupied = palette.map(word => Number((word & 0x1fff) !== 0));
+    for (let cell = 0; cell < BLOCK_COUNT; cell += cellsPerWord) {
+      let packed = b.readUInt32BE(start + (cell >> shift) * 4);
+      for (let offset = 0; offset < cellsPerWord; offset++) {
+        const index = packed & mask;
+        if (index >= count) throw new DecodeError('E_FORMAT', `Bitmap palette index ${index} is out of range`);
+        words[cell + offset] = palette[index];
+        blockCount += occupied[index];
+        packed >>>= bits;
+      }
     }
   } else if (dataByte === DATA_AVAILABLE) {
     need(26);
@@ -226,14 +241,14 @@ function parseSegmentWords(b: Buffer, normals: IcoSideNormals | undefined, legac
       if (inflated.length !== expected) throw new DecodeError('E_FORMAT', `Expected ${expected} inflated segment bytes, got ${inflated.length}`);
     }
     for (let i = 0; i < BLOCK_COUNT; i++) {
-      words[i] = width === 4 ? (legacyBE ? inflated.readUInt32BE(i * 4) : inflated.readUInt32LE(i * 4)) :
+      const word = width === 4 ? (legacyBE ? inflated.readUInt32BE(i * 4) : inflated.readUInt32LE(i * 4)) :
         canonicalWord(inflated.readUIntLE(i * 3, 3), version);
+      words[i] = word;
+      blockCount += Number((word & 0x1fff) !== 0);
     }
   } else {
     throw new DecodeError('E_UNSUPPORTED', `Unknown SMD3 data type ${dataByte}`);
   }
-  let blockCount = 0;
-  for (const word of words) if ((word & 0x1fff) !== 0) blockCount++;
   return { x, y, z, lastChanged, version, words, blockCount };
 }
 

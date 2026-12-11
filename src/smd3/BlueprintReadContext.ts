@@ -9,7 +9,7 @@
  * @version 1.5.0
  */
 import type AdmZip from 'adm-zip';
-import { inflateRawSync } from 'node:zlib';
+import { crc32, inflateRawSync } from 'node:zlib';
 import { DecodeError, boundedInteger, reportDecodeFailure } from '../core/DecodeError.js';
 import type { DecodeDiagnostic } from '../core/DecodeError.js';
 import type { TagReadOptions } from '../core/TagParser.js';
@@ -29,25 +29,6 @@ export interface BlueprintParseOptions {
   /** Aggregate Tag nodes, FINISH markers and SERIALIZABLE items across all metadata. */
   maxTagNodes?: number;
   segmentOptions?: Omit<Smd3ParseOptions, 'mode' | 'maxBlocks'>;
-}
-
-/** CRC lookup table generated once; polynomial is the ZIP CRC32 polynomial. */
-const CRC_TABLE = Uint32Array.from({ length: 256 }, (_, i) => {
-  let c = i;
-  for (let j = 0; j < 8; j++) c = (c >>> 1) ^ ((c & 1) ? 0xedb88320 : 0);
-  return c >>> 0;
-});
-
-/**
- * Calculates the ZIP CRC32 without allocating intermediate arrays.
- * @param bytes - Uncompressed entry bytes.
- * @param seed - Internal CRC state for continuing across chunks (default initial state).
- * @returns Unsigned CRC32.
- */
-export function crc32(bytes: Buffer, seed = 0xffffffff): number {
-  let crc = seed;
-  for (const byte of bytes) crc = (crc >>> 8) ^ CRC_TABLE[(crc ^ byte) & 255];
-  return (crc ^ 0xffffffff) >>> 0;
 }
 
 /** Shared parsing context; instantiate once per archive or folder operation. */
