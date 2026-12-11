@@ -46,10 +46,10 @@ cd StarMade-Decoder
 npm install
 npm run build      # compile TypeScript → dist/
 npm run docs:check # verify source-level JSDoc/fileoverview coverage
-npm test           # run all 681 tests
+npm test           # run the test suite
 ```
 
-**Node.js ≥ 20 required.**
+**Node.js 20.19.0 or newer is required.**
 
 Use from TypeScript or JavaScript with ESM imports:
 
@@ -57,7 +57,7 @@ Use from TypeScript or JavaScript with ESM imports:
 import { readFrom, writeTo, Ship, FactionManager } from 'starmade-decoder';
 ```
 
-> **Call `registerAllFactories()` before parsing any `.ent` file.** This registers the 7 SERIALIZABLE decoders (ship control links, block counts, etc.). Without it, those payloads remain as raw bytes and some fields will be unavailable.
+> **Call `registerAllFactories()` before parsing any `.ent` file.** This registers the 7 SERIALIZABLE decoders (ship control links, block counts, etc.). Without it, low-level Tag reads reject those payloads. The [typed document API](DEVELOPER_WORKFLOWS.md) supplies native factories automatically.
 >
 > ```ts
 > import { registerAllFactories } from 'starmade-decoder';
@@ -667,7 +667,7 @@ There is also a `SegmentControllerObject` business object that sits between the 
 ### ❌ Forgetting `registerAllFactories()`
 
 ```ts
-// Wrong — SERIALIZABLE fields will remain as raw bytes
+// Low-level parsing rejects unregistered SERIALIZABLE payloads
 const ship = Ship.fromBuffer(data);
 ship.controlElementMap.links; // → [] (empty, not decoded)
 

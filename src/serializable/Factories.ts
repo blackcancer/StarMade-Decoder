@@ -320,11 +320,21 @@ class Long2TransformMapParser {
  * containing SERIALIZABLE values.
  */
 export function registerAllFactories(): void {
-  SerializableTagRegister.set(0, new SnapshotFactory(0, new ControlElementMapperParser()));
-  SerializableTagRegister.set(1, new SnapshotFactory(1, new ElementCountMapParser()));
-  SerializableTagRegister.set(2, new SnapshotFactory(2, new NPCFactionNewsEventParser()));
-  SerializableTagRegister.set(3, new SnapshotFactory(3, new LongSetParser()));
-  SerializableTagRegister.set(4, new SnapshotFactory(4, new BlockBufferParser()));
-  SerializableTagRegister.set(5, new SnapshotFactory(5, new Long2Vector3fMapParser()));
-  SerializableTagRegister.set(6, new SnapshotFactory(6, new Long2TransformMapParser()));
+  for (const [id, factory] of BUILTIN_FACTORIES) SerializableTagRegister.set(id, factory);
+}
+
+/** Built-in factory lookup isolated from the legacy global register. */
+export const BUILTIN_FACTORIES: ReadonlyMap<number, SerializableTagFactory> = new Map([
+  [0, new SnapshotFactory(0, new ControlElementMapperParser())],
+  [1, new SnapshotFactory(1, new ElementCountMapParser())],
+  [2, new SnapshotFactory(2, new NPCFactionNewsEventParser())],
+  [3, new SnapshotFactory(3, new LongSetParser())],
+  [4, new SnapshotFactory(4, new BlockBufferParser())],
+  [5, new SnapshotFactory(5, new Long2Vector3fMapParser())],
+  [6, new SnapshotFactory(6, new Long2TransformMapParser())],
+]);
+
+/** Builds an independent native factory registry, with caller extensions overriding built-ins. */
+export function createTagFactories(extensions?: ReadonlyMap<number, SerializableTagFactory>): ReadonlyMap<number, SerializableTagFactory> {
+  return new Map([...BUILTIN_FACTORIES, ...extensions ?? []]);
 }

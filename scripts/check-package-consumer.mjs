@@ -31,6 +31,18 @@ try {
   const consumer = path.join(temp, 'consumer'); fs.mkdirSync(consumer);
   fs.writeFileSync(path.join(consumer, 'package.json'), JSON.stringify({ name: 'decoder-smoke-consumer', private: true, type: 'module' }));
   npm(['install', '--omit=dev', '--ignore-scripts', '--no-audit', '--no-fund', path.join(temp, packed[0].filename)], consumer);
+  const installed = path.join(consumer, 'node_modules', 'starmade-decoder');
+  fs.copyFileSync(path.join(installed, 'examples', 'compatibility.ts'), path.join(consumer, 'compatibility.mts'));
+  execFileSync(process.execPath, [
+    path.join(root, 'node_modules', 'typescript', 'bin', 'tsc'),
+    '--strict', '--skipLibCheck', '--module', 'NodeNext', '--target', 'ES2023',
+    '--typeRoots', path.join(root, 'node_modules', '@types'), '--types', 'node', 'compatibility.mts',
+  ], { cwd: consumer, stdio: 'inherit' });
+  execFileSync(process.execPath, ['--input-type=module', '-e',
+    "import {assertDecoderCompatibility} from './compatibility.mjs'; await assertDecoderCompatibility();"],
+  { cwd: consumer, stdio: 'inherit' });
+  const cli = execFileSync(process.execPath, [path.join(installed, 'bin', 'starmade-decoder.js'), '--help'], { encoding: 'utf8' });
+  assert.match(JSON.parse(cli).usage, /roundtrip/);
   const fixture = new AdmZip();
   fixture.addFile('Consumer/header.smbph', Buffer.alloc(36));
   fs.writeFileSync(path.join(consumer, 'consumer.sment'), fixture.toBuffer());

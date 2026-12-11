@@ -937,7 +937,8 @@ export function parseSmbph(data: Buffer | Uint8Array): BlueprintHeader {
   const r = BufferReader.from(buf);
 
   const headerVersion = r.readInt32BE();
-  if (headerVersion < 0 || headerVersion > 5) throw new DecodeError('E_UNSUPPORTED', `Unsupported blueprint header version ${headerVersion}`);
+  if (headerVersion < 0 || headerVersion > 5) throw new DecodeError('E_UNSUPPORTED', `Unsupported blueprint header version ${headerVersion}`,
+    { format: 'smbph', version: headerVersion, offset: 0, field: 'headerVersion' });
 
   let gameVersion: string | undefined;
   if (headerVersion >= 5) {

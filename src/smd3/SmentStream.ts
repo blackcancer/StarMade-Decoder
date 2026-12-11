@@ -34,7 +34,7 @@ function addOffset(a: BlueprintChildOffset, b: BlueprintChildOffset): BlueprintC
 }
 
 /** Writes one checked ZIP entry incrementally to an isolated temporary region. */
-async function spoolRegion(zip: ZipStreamIndex, entry: ZipStreamEntry, signal?: AbortSignal): Promise<string> {
+export async function spoolRegion(zip: ZipStreamIndex, entry: ZipStreamEntry, signal?: AbortSignal): Promise<string> {
   const folder = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'starmade-sment-'));
   const filename = path.join(folder, 'region.smd3');
   try {
@@ -77,9 +77,19 @@ export async function* streamSment(filename: string,
     if (roots.length !== 1) throw new DecodeError('E_FORMAT', 'Sment needs exactly one root header');
     const root = roots[0].split('/')[0];
     const regions = new Map<string, string[]>(), children = new Map<string, Set<string>>();
+    const resources = new Map<string, string[]>();
     for (const name of names) {
       if (!name.startsWith(`${root}/`)) continue;
       const parts = name.split('/').filter(Boolean);
+      if (options.metadataOnly) {
+        let ownerDepth = 1;
+        while (ownerDepth < parts.length && /^ATTACHED_\d+$/.test(parts[ownerDepth])) ownerDepth++;
+        if (ownerDepth < parts.length) {
+          const owner = parts.slice(0, ownerDepth).join('/');
+          const files = resources.get(owner) ?? [];
+          files.push(name); resources.set(owner, files);
+        }
+      }
       for (let index = 1; index < parts.length; index++) {
         if (!/^ATTACHED_\d+$/.test(parts[index])) continue;
         const parent = parts.slice(0, index).join('/');
@@ -123,8 +133,9 @@ export async function* streamSment(filename: string,
       entities++;
       yield { kind: 'entity', path: current.relative, parentPath: current.parent,
         name: path.posix.basename(current.relative), offset: current.offset,
-        worldOffset: current.worldOffset, header, meta, logic, modMappings };
-      for (const regionPath of (regions.get(current.relative) ?? []).sort()) {
+        worldOffset: current.worldOffset, header, meta, logic, modMappings,
+        ...(options.metadataOnly ? { resources: (resources.get(current.relative) ?? []).sort() } : {}) };
+      for (const regionPath of options.metadataOnly ? [] : (regions.get(current.relative) ?? []).sort()) {
         if (options.signal?.aborted) {
           yield { kind: 'end', status: 'cancelled', entities, segments, diagnostics }; return;
         }

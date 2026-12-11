@@ -7,7 +7,7 @@ The SDK implements the Java `org.schema.schine.resource.tag.Tag` binary format a
 `ServerConfig` exposes the [210 current game settings](docs/API.md#serverconfig)
 with defaults, bounds or choices and effect descriptions for configuration tools.
 
-The **2.2.3 SDK** provides dedicated models for every supported format family,
+The **2.3.0 SDK** provides dedicated models for every supported format family,
 including auxiliary files, configuration, entities, inventories and blueprints.
 Models validate stored values, retain opaque data and expose caller-selected limits.
 See the [format matrix](docs/FORMAT_MODELS.md#coverage-of-supported-formats) for
@@ -147,6 +147,8 @@ console.log(blocks.getElementInfoByTypeName('CARGO_SPACE')?.render.defaultOrient
 ```
 
 ## Documentation
+
+- [Developer workflows](docs/DEVELOPER_WORKFLOWS.md) — typed opening, diagnostics, patch previews, CLI and compatibility fixtures
 
 - [Getting started guide](docs/GUIDE.md) — file system overview, first steps, common pitfalls
 - [Format classes](docs/FORMAT_MODELS.md) — ownership, limits, block/catalogue and inventory examples

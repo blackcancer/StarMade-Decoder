@@ -71,3 +71,6 @@ export { SubtitleDocument } from './SubtitleDocument.js';
 export { SystemNamesDocument } from './SystemNamesDocument.js';
 export { XmlConfigDocument } from './XmlConfigDocument.js';
 export type { XmlConfigValue } from './XmlConfigDocument.js';
+
+export { BLOCK_DEFINITION_SCHEMA, describeBlockDefinition, validateBlockDefinitionUpdate } from './BlockDefinitionFields.js';
+export type { BlockFieldSpec } from './BlockDefinitionFields.js';

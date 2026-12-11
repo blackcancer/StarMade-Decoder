@@ -836,6 +836,11 @@ export class BlockDefinition {
     return createBlockElementInfo(this, config);
   }
 
+  /** Detached persisted XML fields, including lexical forms and optional-field presence. */
+  toXmlNode(): Record<string, unknown> {
+    return structuredClone(blockToXml(this, true));
+  }
+
   /** Returns an immutable variant with one or more modified properties. */
   with(overrides: BlockDefinitionUpdate): BlockDefinition {
     const chamberRoot = overrides.chamberRoot ?? this.chamberRoot;

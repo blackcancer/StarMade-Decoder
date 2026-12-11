@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.3.0 — 2026-12-11
+
+- Add typed document probing and opening, per-operation Tag factories and structured diagnostics.
+- Inspect blueprint manifests, read individual SMD3 slots by byte range and validate cross-resource references.
+- Preview and apply revision-checked edits, plan block ID remaps, and expose typed Tag paths and block field metadata.
+- Ship a read-only diagnostic CLI and executable TypeScript compatibility fixtures.
+
 ## 2.2.3 — 2026-12-11
 
 - Read and write long ASCII strings in bulk while preserving Java modified UTF behavior and its length limit.

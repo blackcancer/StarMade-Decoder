@@ -165,7 +165,8 @@ function parseSegmentWords(b: Buffer, normals: IcoSideNormals | undefined, legac
   };
   need(22);
   const version = b[0];
-  if (version < 3 || version > VERSION_4BYTE) throw new DecodeError('E_UNSUPPORTED', `Unsupported SMD3 segment version ${version}`);
+  if (version < 3 || version > VERSION_4BYTE) throw new DecodeError('E_UNSUPPORTED', `Unsupported SMD3 segment version ${version}`,
+    { format: 'smd3', version, field: 'version' });
   const lastChanged = b.readBigInt64BE(1);
   const x = b.readInt32BE(9), y = b.readInt32BE(13), z = b.readInt32BE(17);
   const dataByte = b[21];

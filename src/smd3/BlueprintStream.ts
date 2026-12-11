@@ -28,6 +28,8 @@ export interface BlueprintStreamOptions extends BlueprintParseOptions {
   maxCentralDirectoryBytes?: number;
   /** Largest .sment geometry entry kept in memory, default 4 MiB; larger entries spool to disk. */
   maxBufferedEntryBytes?: number;
+  /** Emit entity metadata and resource names without reading any region payloads. */
+  metadataOnly?: boolean;
 }
 
 /** One blueprint entity; children reference its path as their parentPath. */
@@ -42,6 +44,8 @@ export interface BlueprintStreamEntity {
   readonly meta: BlueprintMeta | null;
   readonly logic: BlueprintLogic | null;
   readonly modMappings: SmbmmFile | null;
+  /** Direct resource paths, provided by metadata-only streams. */
+  readonly resources?: readonly string[];
 }
 
 /** One compact segment linked to its owning entity and source region. */
@@ -170,12 +174,22 @@ export async function* streamBlueprintFolder(folderPath: string,
       const meta = await load('meta.smbpm', bytes => parseSmbpm(bytes, context.tagOptions));
       const logic = await load('logic.smbpl', parseSmbpl);
       const modMappings = await load('modmappings.smbmm', parseSmbmm);
+      const dataDir = path.join(current.folder, 'DATA');
+      let resources: string[] | undefined;
+      if (options.metadataOnly) {
+        resources = names.filter(name => !/^ATTACHED_\d+$/.test(name) && name !== 'DATA')
+          .map(name => `${current.relative}/${name}`);
+        if (has('DATA')) {
+          await requireDirectory(dataDir);
+          resources.push(...(await namesIn(dataDir, context)).map(name => `${current.relative}/DATA/${name}`));
+        }
+        resources.sort();
+      }
       entities++;
       yield { kind: 'entity', path: current.relative, parentPath: current.parent,
         name: path.basename(current.folder), offset: current.offset, worldOffset: current.worldOffset,
-        header, meta, logic, modMappings };
-      const dataDir = path.join(current.folder, 'DATA');
-      if (has('DATA')) {
+        header, meta, logic, modMappings, ...(resources && { resources }) };
+      if (!options.metadataOnly && has('DATA')) {
         await requireDirectory(dataDir);
         for (const name of (await namesIn(dataDir, context)).filter(value => /\.smd[0-3]$/.test(value)).sort()) {
           if (options.signal?.aborted) {

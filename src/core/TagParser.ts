@@ -35,6 +35,7 @@ import { Vector3b, Vector3i, Vector3f, Vector4f } from '../types/Vectors.js';
 import { Matrix3f, Matrix4f } from '../types/Matrices.js';
 import { SerializableTagRegister } from '../serializable/SerializableTagRegister.js';
 import type { SerializableTagElement } from '../serializable/SerializableTagElement.js';
+import type { SerializableTagFactory } from '../serializable/SerializableTagFactory.js';
 
 // ── Reading ────────────────────────────────────────────────────────────────
 
@@ -51,10 +52,13 @@ export interface TagReadOptions {
   sharedNodeBudget?: { remainingNodes: number };
   /** Root-only API accepts legacy trailing bytes by default; TagDocument preserves them. */
   allowTrailingBytes?: boolean;
+  /** Per-read registry; when supplied, the legacy global registry is not consulted. */
+  factories?: ReadonlyMap<number, SerializableTagFactory>;
 }
 
 /** Internal counters are local to one call, never shared across concurrent parsers. */
 interface TagBudget {
+  factories?: ReadonlyMap<number, SerializableTagFactory>;
   maxDepth: number;
   maxListLength: number;
   nodesLeft: number;
@@ -68,6 +72,7 @@ interface TagBudget {
  */
 function tagBudget(options: TagReadOptions): TagBudget {
   return {
+    factories: options.factories,
     maxDepth: boundedInteger(options.maxDepth ?? 64, 'maxDepth', 256),
     maxListLength: boundedInteger(options.maxListLength ?? 1_000_000, 'maxListLength'),
     nodesLeft: boundedInteger(options.maxNodes ?? 1_000_000, 'maxNodes'),
@@ -308,10 +313,11 @@ function _readPayload(
 
     case TagType.SERIALIZABLE: {
       const factoryId = reader.readUInt8();
-      const factory = SerializableTagRegister.register[factoryId];
+      const factory = budget.factories ? budget.factories.get(factoryId) : SerializableTagRegister.register[factoryId];
       if (!factory) {
-        throw new Error(`No SerializableTagFactory registered for id: ${factoryId}. ` +
-          `Call registerAllFactories() from src/serializable/Factories.ts before parsing.`);
+        throw new DecodeError('E_UNSUPPORTED', `No SerializableTagFactory registered for id: ${factoryId}. ` +
+          `Use a per-read registry or call registerAllFactories() before parsing.`,
+        { format: 'tag', offset: reader.offset - 1, field: 'factoryId' });
       }
       return { value: reader.withCollectionBudget(budget, () => factory.create(reader)) };
     }

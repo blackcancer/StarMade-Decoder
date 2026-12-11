@@ -28,6 +28,8 @@ export interface BlueprintParseOptions {
   maxBlocks?: number;
   /** Aggregate Tag nodes, FINISH markers and SERIALIZABLE items across all metadata. */
   maxTagNodes?: number;
+  /** Per-operation registry used when decoding blueprint metadata Tags. */
+  tagFactories?: TagReadOptions['factories'];
   segmentOptions?: Omit<Smd3ParseOptions, 'mode' | 'maxBlocks'>;
 }
 
@@ -66,6 +68,7 @@ export class BlueprintReadContext {
     this.maxBlocks = boundedInteger(options.maxBlocks ?? 16 * 1024 * 1024, 'maxBlocks');
     this.byteBudget = { remainingBytes: this.maxTotalBytes };
     this.tagOptions = {
+      factories: options.tagFactories,
       maxInflatedBytes: this.maxEntryBytes, sharedInflationBudget: this.byteBudget,
       sharedNodeBudget: { remainingNodes: boundedInteger(options.maxTagNodes ?? 1_000_000, 'maxTagNodes') },
     };

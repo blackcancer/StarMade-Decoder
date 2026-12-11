@@ -221,7 +221,8 @@ export class BufferReader {
   private _check(n: number): void {
     if (!Number.isSafeInteger(n) || n < 0) throw new RangeError(`Invalid byte count: ${n}`);
     if (n > this.remaining()) {
-      throw new RangeError(`BufferReader underflow: need ${n} bytes at offset ${this._offset}, but only ${this.remaining()} remaining`);
+      throw Object.assign(new RangeError(`BufferReader underflow: need ${n} bytes at offset ${this._offset}, but only ${this.remaining()} remaining`),
+        { code: 'E_TRUNCATED', offset: this._offset });
     }
   }
 }

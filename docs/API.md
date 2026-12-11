@@ -17,6 +17,9 @@ import { readFrom, writeTo, Ship, BlockRegistry } from 'starmade-decoder';
 
 ---
 
+Use the [developer workflows](DEVELOPER_WORKFLOWS.md) for typed document opening,
+patches, range reads and the diagnostic CLI.
+
 ## High-level `.ent` slot objects
 
 Entity classes expose StarMade-Open slots through typed objects, not public raw `Tag` trees.
