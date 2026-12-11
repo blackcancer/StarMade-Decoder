@@ -32,7 +32,8 @@ A changed record may occupy some previously unused padding in its own sector.
 
 Omit `codec` for the portable implementation. On Linux, run `npm run
 build:native` in the repository or installed package. The build needs a C
-compiler, Node-API headers (`NODE_INCLUDE_DIR` defaults to `/usr/include/node`)
+compiler, Node-API headers (looked up beside Node, then in `/usr/include/node`,
+or supplied with `NODE_INCLUDE_DIR`)
 and system `liblz4.so.1`. The package includes source and the build command.
 Native binaries are compiled locally. `loadNativeSmd3Lz4` also accepts an
 absolute addon path. Batches default to 32 records and are capped at 64.

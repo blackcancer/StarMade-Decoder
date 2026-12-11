@@ -1,6 +1,6 @@
 {
   "name": "starmade-decoder",
-  "version": "2.2.0",
+  "version": "2.2.1",
   "description": "TypeScript SDK to read/write StarMade save files \u2014 faithful port of the Java Tag format",
   "type": "module",
   "license": "MIT",
@@ -73,6 +73,6 @@
   ],
   "dependencies": {
     "adm-zip": "^0.6.1",
-    "fast-xml-parser": "^5.7.3"
+    "fast-xml-parser": "^5.12.1"
   }
 }

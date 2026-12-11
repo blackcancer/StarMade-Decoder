@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.2.1 — 2026-12-11
+
+- Require `fast-xml-parser` 5.12.1 or later in the 5.x series to address the two XML denial-of-service advisories reported by the production dependency audit.
+
 ## 2.2.0 — 2026-12-11
 
 - Add compact SMD3 region editing from canonical block words, retaining unchanged sectors exactly.
