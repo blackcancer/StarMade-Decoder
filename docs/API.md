@@ -1014,6 +1014,19 @@ the shape of StarMade-Open `ElementInformation` while keeping the raw
 - `bc.saveCustom(config, vanilla)` — writes **only changed or added** definitions to `customBlockConfig/BlockConfigImport.xml`. Never modifies `data/config/BlockConfig.xml`.
 - `bc.saveAll(config)` — writes all definitions to the same custom import path. These filesystem helpers retain the numeric-ID import format.
 
+A catalogue loaded with `BlockConfig.load(config)` remembers the exact custom
+file revision, including whether the file existed. `set` and `delete` preserve
+that revision independently for each edited catalogue. Both save methods
+reject stale revisions with `DecodeError` code `E_CONFLICT`. Reload the
+catalogue and reapply the edit before retrying. A catalogue built from XML or
+individual blocks takes its baseline on its first save to an installation.
+Each successful save updates the revision of the saved catalogue.
+
+Both methods stage and flush a temporary file before publishing it atomically.
+An exclusive lock coordinates SDK writers. The SDK rechecks file contents
+immediately before publication. External writers that ignore the lock can
+still race an existing file replacement after that final check.
+
 ### `BlockDefinition`
 
 `BlockDefinition.create(options: BlockDefinitionOptions)` requires `id` and

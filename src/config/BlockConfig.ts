@@ -54,6 +54,7 @@
 import fs from 'fs';
 import path from 'path';
 import { XMLParser, XMLBuilder } from 'fast-xml-parser';
+import { customBlockPath, readCustomBlockFile, writeCustomBlockFile } from './CustomBlockFile.js';
 import type { SMToolConfig } from './SMToolConfig.js';
 
 // ── BlockDefinition — ElementInformation.java Port ───────────────────────────
@@ -1585,7 +1586,7 @@ export class BlockConfig {
    *
    * @param blocks - Parsed block definitions to index.
    */
-  private constructor(blocks: BlockDefinition[]) {
+  private constructor(blocks: BlockDefinition[], private customSource?: { target: string; revision: string | null }) {
     this._byId   = new Map(blocks.map(b => [b.id,   b]));
     this._byName = new Map(blocks.map(b => [b.name.toLowerCase(), b]));
     this._byXmlType = new Map(blocks.map(b => [normalizeTypeName(b.xmlTypeName), b]));
@@ -1607,11 +1608,12 @@ export class BlockConfig {
     }
     const typeIds = BlockConfig._loadBlockTypes(blockTypesPath);
     const blocks  = BlockConfig._parseFile(vanillaPath, typeIds);
-    const customPath = path.join(config.paths.custom.blockConfig, 'BlockConfigImport.xml');
-    if (fs.existsSync(customPath)) {
-      for (const cb of BlockConfig._parseFile(customPath, typeIds).values()) blocks.set(cb.id, cb);
+    const target = customBlockPath(config.paths.custom.blockConfig);
+    const custom = readCustomBlockFile(target);
+    if (custom.bytes !== null) {
+      for (const cb of BlockConfig._parseXml(custom.bytes.toString('utf8'), typeIds).values()) blocks.set(cb.id, cb);
     }
-    return new BlockConfig([...blocks.values()]);
+    return new BlockConfig([...blocks.values()], { target, revision: custom.revision });
   }
 
   /**
@@ -1727,7 +1729,7 @@ export class BlockConfig {
     const all = [...this._byId.values()];
     const idx = all.findIndex(b => b.id === block.id);
     if (idx >= 0) all[idx] = block; else all.push(block);
-    return new BlockConfig(all);
+    return new BlockConfig(all, this.copyCustomSource());
   }
 
   /**
@@ -1737,7 +1739,7 @@ export class BlockConfig {
    * @returns Updated immutable block configuration.
    */
   delete(id: number): BlockConfig {
-    return new BlockConfig([...this._byId.values()].filter(b => b.id !== id));
+    return new BlockConfig([...this._byId.values()].filter(b => b.id !== id), this.copyCustomSource());
   }
 
   // ── Writing ───────────────────────────────────────────────────────────────
@@ -1771,15 +1773,13 @@ export class BlockConfig {
    * @param vanilla - Vanilla config used as the diff baseline.
    */
   saveCustom(config: SMToolConfig, vanilla: BlockConfig): void {
-    const customDir = config.paths.custom.blockConfig;
-    if (!fs.existsSync(customDir)) fs.mkdirSync(customDir, { recursive: true });
     const customBlocks = [...this._byId.values()].filter(b => {
       const orig = vanilla.getById(b.id);
       if (!orig) return true;
       return JSON.stringify(b) !== JSON.stringify(orig);
     });
     const xml = BlockConfig._toXml(customBlocks);
-    fs.writeFileSync(path.join(customDir, 'BlockConfigImport.xml'), xml, 'utf8');
+    this.writeCustom(config, xml);
   }
 
   /**
@@ -1788,13 +1788,21 @@ export class BlockConfig {
    * @param config - StarMade tool configuration with resolved custom paths.
    */
   saveAll(config: SMToolConfig): void {
-    const customDir = config.paths.custom.blockConfig;
-    if (!fs.existsSync(customDir)) fs.mkdirSync(customDir, { recursive: true });
-    fs.writeFileSync(
-      path.join(customDir, 'BlockConfigImport.xml'),
-      BlockConfig._toXml([...this._byId.values()]),
-      'utf8'
-    );
+    this.writeCustom(config, BlockConfig._toXml([...this._byId.values()]));
+  }
+
+  /** Keeps sibling edits tied to their own original snapshot. */
+  private copyCustomSource(): { target: string; revision: string | null } | undefined {
+    return this.customSource && { ...this.customSource };
+  }
+
+  /** Checks the loaded source revision or obtains a baseline for a new catalogue. */
+  private writeCustom(config: SMToolConfig, xml: string): void {
+    const target = customBlockPath(config.paths.custom.blockConfig);
+    const source = this.customSource?.target === target ? this.customSource : undefined;
+    const expected = source ? source.revision : readCustomBlockFile(target).revision;
+    const revision = writeCustomBlockFile(target, xml, expected);
+    this.customSource = { target, revision };
   }
 
   // ── Internal Parsing ─────────────────────────────────────────────────────

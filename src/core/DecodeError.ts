@@ -10,7 +10,7 @@
 
 /** Stable error categories for callers; message text is diagnostic only. */
 export type DecodeErrorCode = 'E_FORMAT' | 'E_TRUNCATED' | 'E_RANGE' | 'E_LIMIT' |
-  'E_UNSUPPORTED' | 'E_INCOMPLETE' | 'E_IO';
+  'E_UNSUPPORTED' | 'E_INCOMPLETE' | 'E_IO' | 'E_CONFLICT';
 
 /** Location of a rejected or skipped binary record. */
 export interface DecodeDiagnostic {

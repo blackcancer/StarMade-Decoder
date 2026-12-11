@@ -38,7 +38,8 @@ describe('Block configuration contracts — persistence and metadata', () => {
     changed.saveCustom(config, vanilla);
     assert.equal(BlockConfig.load(config).getById(5)!.hp, 200);
     assert.equal(vanilla.getById(5)!.hp, 100);
-    vanilla.saveCustom(config, vanilla);
+    assert.throws(() => vanilla.saveCustom(config, vanilla), /changed/);
+    BlockConfig.load(config).set(vanilla.getById(5)!).saveCustom(config, vanilla);
     assert.equal(BlockConfig.load(config).getById(5)!.hp, 100);
     assert.equal(vanilla.delete(5).size, 0);
     assert.equal(vanilla.getById(5)!.toElementInfo(vanilla).identity.id, 5);

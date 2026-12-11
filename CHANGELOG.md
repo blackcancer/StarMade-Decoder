@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.1.2 — 2026-12-11
+
+- Stage and atomically publish custom block configuration writes. Carry the loaded XML revision through immutable catalogue edits and return `E_CONFLICT` when it is stale.
+- Coordinate SDK writers with an exclusive lock, reject redirected custom paths, and preserve existing file permissions.
+
 ## 2.1.1 — 2026-12-11
 
 - Reuse the restored faction Tag tree while projecting fields and avoid snapshotting the same source twice.
