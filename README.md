@@ -12,7 +12,7 @@ including auxiliary files, configuration, entities, inventories and blueprints.
 Models validate stored values, retain opaque data and expose caller-selected limits.
 See the [format matrix](docs/FORMAT_MODELS.md#coverage-of-supported-formats) for
 supported versions and the [V2 migration notes](docs/INTEGRITY_AND_MIGRATION.md#upgrading-to-200)
-for corrected schemas and API changes. Updating GitHub does not publish to npm.
+for corrected schemas and API changes.
 
 Rendering and 3D calculations belong to StarMade-3D; database engine access belongs
 to StarMade-DB. This package provides format operations for those consumers.
@@ -50,6 +50,32 @@ SDK 2.0.1 cells require an explicit `legacy-sdk` profile; see
 - Use strict blueprint/database decoding, bounded Tag traversal and explicit
   diagnostics for opted-in blueprint and fleet-remotes recovery
 - Fetch and test public retrocompatibility samples from StarMadeDock
+
+## Install
+
+Requires **Node.js 20.19.0 or newer** and ESM.
+
+### npm
+
+Install the public [npm package](https://www.npmjs.com/package/starmade-decoder/v/2.3.0).
+
+```sh
+npm install starmade-decoder@2.3.0
+```
+
+### GitHub Packages
+
+Install the scoped [GitHub package](https://github.com/blackcancer/StarMade-Decoder/pkgs/npm/starmade-decoder).
+When npm prompts for a password, use a GitHub personal access token (classic)
+with `read:packages`. [GitHub registry authentication](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-npm-registry#authenticating-with-a-personal-access-token).
+
+```sh
+npm login --scope=@blackcancer --registry=https://npm.pkg.github.com --auth-type=legacy
+npm install @blackcancer/starmade-decoder@2.3.0
+```
+
+Use the module name you installed in your imports. The SDK examples use
+`starmade-decoder`. For GitHub Packages, import from `@blackcancer/starmade-decoder`.
 
 ## Build from source
 
