@@ -93,6 +93,25 @@ describe('BufferWriter / BufferReader — Java Modified UTF-8', function () {
     assert.strictEqual(r.readJavaModifiedUTF(), s);
   });
 
+  it('handles the full ASCII length limit and keeps non-ASCII final characters exact', function () {
+    const text = 'a'.repeat(65535);
+    const bytes = encode(text);
+    assert.equal(bytes.readUInt16BE(0), 65535);
+    assert.deepEqual(bytes.subarray(2), Buffer.alloc(65535, 97));
+    assert.equal(BufferReader.from(bytes).readJavaUTF(), text);
+    const tooLong = new BufferWriter();
+    assert.throws(() => tooLong.writeJavaUTF(text + 'a'), RangeError);
+    assert.equal(tooLong.position, 0);
+    const prefix = 'a'.repeat(64);
+    const nonAscii = Buffer.concat([Buffer.from([0, 67]), Buffer.from(prefix), Buffer.from([0xe2, 0x80, 0xa8])]);
+    assert.deepEqual(encode(prefix + '\u2028'), nonAscii);
+    assert.equal(BufferReader.from(nonAscii).readJavaUTF(), prefix + '\u2028');
+    const literalNul = Buffer.concat([Buffer.from([0, 67]), Buffer.from(prefix), Buffer.from([0, 127, 10, 42])]);
+    const reader = BufferReader.from(literalNul);
+    assert.equal(reader.readJavaUTF(), prefix + '\0\x7f\n');
+    assert.equal(reader.readUInt8(), 42);
+  });
+
   it('multiple values in sequence round-trip correctly', function () {
     const w = new BufferWriter();
     w.writeJavaModifiedUTF('password123');

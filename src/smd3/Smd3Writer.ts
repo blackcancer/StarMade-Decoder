@@ -43,10 +43,11 @@ export function encodeBlockWord(block: BlockData): number {
 function encodeSegment(seg: SegmentData): Buffer {
   if (!Array.isArray(seg.blocks) || seg.blocks.length !== BLOCK_COUNT) throw new DecodeError('E_RANGE', `A segment needs ${BLOCK_COUNT} blocks`);
   const blockBuf = Buffer.alloc(BLOCK_COUNT * 4);
+  const view = new DataView(blockBuf.buffer, blockBuf.byteOffset, blockBuf.byteLength);
   let allZero = true;
   for (let i = 0; i < BLOCK_COUNT; i++) {
     const word = encodeBlockWord(seg.blocks[i]);
-    blockBuf.writeUInt32LE(word, i * 4);
+    view.setUint32(i * 4, word, true);
     allZero = allZero && word === 0;
   }
   const compressed = allZero ? null : encodeLz4Block(blockBuf);

@@ -81,25 +81,30 @@ export function encodeLz4Block(input: Buffer): Buffer {
     while (length >= 255) { output[op++] = 255; length -= 255; }
     output[op++] = length;
   };
-  const hash = (position: number): number => (Math.imul(input.readUInt32LE(position), 0x9e3779b1) >>> 16);
+  const view = new DataView(input.buffer, input.byteOffset, input.byteLength);
+  const hash = (word: number): number => Math.imul(word, 0x9e3779b1) >>> 16;
   while (position <= input.length - 12) {
-    const key = hash(position);
+    const word = view.getUint32(position, true);
+    const key = hash(word);
     const reference = table[key];
     table[key] = position;
-    if (reference < 0 || position - reference > 65535 || input.readUInt32LE(reference) !== input.readUInt32LE(position)) {
+    if (reference < 0 || position - reference > 65535 || view.getUint32(reference, true) !== word) {
       position++; continue;
     }
     let end = position + 4;
-    while (end < input.length - 5 && input[end] === input[reference + end - position]) end++;
+    const delta = position - reference;
+    // Leave the final five input bytes as literals, as in the byte loop.
+    while (end <= input.length - 9 && view.getUint32(end, true) === view.getUint32(end - delta, true)) end += 4;
+    while (end < input.length - 5 && input[end] === input[end - delta]) end++;
     const literals = position - anchor;
     const match = end - position - 4;
     output[op++] = (Math.min(literals, 15) << 4) | Math.min(match, 15);
     if (literals >= 15) extraLength(literals - 15);
     input.copy(output, op, anchor, position); op += literals;
-    output.writeUInt16LE(position - reference, op); op += 2;
+    output.writeUInt16LE(delta, op); op += 2;
     if (match >= 15) extraLength(match - 15);
     position = end; anchor = end;
-    if (position >= 2 && position <= input.length - 4) table[hash(position - 2)] = position - 2;
+    if (position >= 2 && position <= input.length - 4) table[hash(view.getUint32(position - 2, true))] = position - 2;
   }
   const remaining = input.length - anchor;
   output[op++] = Math.min(remaining, 15) << 4;

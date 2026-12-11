@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.2.3 — 2026-12-11
+
+- Read and write long ASCII strings in bulk while preserving Java modified UTF behavior and its length limit.
+- Accelerate portable LZ4 encoding and legacy SMD3 writes while retaining the same compressed bytes.
+- Record paired measurements and byte-for-byte checks in [Performance qualification](docs/PERFORMANCE_PARITY.md).
+
 ## 2.2.2 — 2026-12-11
 
 - Reuse validated immutable faction outputs and source Tags without changing their serialized representation.

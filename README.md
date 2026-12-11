@@ -7,7 +7,7 @@ The SDK implements the Java `org.schema.schine.resource.tag.Tag` binary format a
 `ServerConfig` exposes the [210 current game settings](docs/API.md#serverconfig)
 with defaults, bounds or choices and effect descriptions for configuration tools.
 
-The **2.2.2 SDK** provides dedicated models for every supported format family,
+The **2.2.3 SDK** provides dedicated models for every supported format family,
 including auxiliary files, configuration, entities, inventories and blueprints.
 Models validate stored values, retain opaque data and expose caller-selected limits.
 See the [format matrix](docs/FORMAT_MODELS.md#coverage-of-supported-formats) for
@@ -245,7 +245,9 @@ auxiliary files fail the run. Installation files are read only.
 
 See the [V2 qualification report](docs/V2_QUALIFICATION.md) for measured results,
 fixture scope, independent checks and remaining qualification limits. Earlier
-measurements remain in the dated audit and changelog entries.
+measurements remain in the dated audit and changelog entries. The
+[performance report](docs/PERFORMANCE_PARITY.md) includes paired benchmarks
+and byte-for-byte comparisons against previous SDK versions.
 
 ## Exact coverage acceptance
 

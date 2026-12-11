@@ -190,6 +190,13 @@ export class BufferWriter {
    */
   writeJavaModifiedUTF(s: string): void {
     if (typeof s !== 'string') throw new TypeError('Expected a string');
+    // NUL and non-ASCII code units still use the Java-specific encoding below.
+    if (s.length >= 64 && s.length <= 0xffff && !/[^\x01-\x7f]/u.test(s)) {
+      this._ensure(s.length + 2);
+      this.writeUInt16BE(s.length);
+      this._pos += this.buf.write(s, this._pos, s.length, 'latin1');
+      return;
+    }
     let length = 0;
     for (let i = 0; i < s.length; i++) {
       const c = s.charCodeAt(i);

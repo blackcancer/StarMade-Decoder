@@ -7,6 +7,7 @@
  * @author InitSysRev
  * @version 1.5.0
  */
+import { isAscii } from 'node:buffer';
 import { DecodeError } from './DecodeError.js';
 
 /** Shared limits for collections nested inside opaque SERIALIZABLE payloads. */
@@ -122,6 +123,12 @@ export class BufferReader {
     this._check(2 + length);
     let i = this._offset + 2;
     const end = i + length;
+    // Long ASCII strings need no per-character allocation.
+    if (length >= 64 && isAscii(this.buf.subarray(i, end))) {
+      const value = this.buf.toString('latin1', i, end);
+      this._offset = end;
+      return value;
+    }
     const codes: number[] = [];
     while (i < end) {
       const lead = this.buf[i++];

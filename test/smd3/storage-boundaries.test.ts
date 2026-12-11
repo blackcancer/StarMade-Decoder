@@ -65,6 +65,14 @@ describe('Storage boundaries — invalid wire representations', () => {
     assert.deepEqual(decodeLz4Block(encodeLz4Block(data), data.length), data);
   });
 
+  it('preserves the portable LZ4 byte sequence for overlapping matches in an unaligned buffer', () => {
+    const data = Buffer.from('ABCD'.repeat(48) + 'ABCX' + 'ABCD'.repeat(14) + '123456789');
+    const input = Buffer.concat([Buffer.of(0xff), data, Buffer.of(0xff)]).subarray(1, -1);
+    const expected = Buffer.from('4f414243440400ac1f58c0002590313233343536373839', 'hex');
+    assert.deepEqual(encodeLz4Block(input), expected);
+    assert.deepEqual(decodeLz4Block(expected, data.length), data);
+  });
+
   it('validates geometry count and finite normals, including typed-array input', () => {
     const b = Buffer.alloc(36); b.writeFloatBE(1, 0); b.writeFloatBE(1, 16); b.writeFloatBE(1, 32);
     assert.lengthOf(readIcoSideNormals(new Uint8Array(b)), 3);

@@ -1,5 +1,37 @@
 # Performance qualification with identical input and output
 
+## 2.2.3 compared with 2.2.2
+
+Node 20.20.2 on Linux x86-64, pinned to one logical CPU. Timings are
+medians from 15 paired measurements after five warmup pairs. The
+execution order alternates within each pair.
+
+| Workload | 2.2.2 | 2.2.3 | Ratio |
+| --- | ---: | ---: | ---: |
+| Read a 50 KiB ASCII string via modified UTF | 2.293 ms | 0.016 ms | 144× |
+| Write a 50 KiB ASCII string via modified UTF | 0.490 ms | 0.098 ms | 5.0× |
+| Encode all 47 region segments with portable LZ4 | 54.45 ms | 25.88 ms | 2.10× |
+| Write the entire region with `writeSmd3` | 160.17 ms | 66.63 ms | 2.40× |
+
+The script compares the encoded string, all 47 compressed segments, the entire
+region and the reserialized faction Tag byte for byte. Additional differential
+checks against 2.2.2 covered 2,048 inputs each for LZ4 and modified UTF. The
+ASCII results apply to the string codec. Full faction reads showed no
+repeatable gain. The CPU profile attributes about 22% of full faction load
+time to tree validation and 17% to garbage collection. SMC1 transfer uses the
+existing wire encoding.
+
+Qualification with `STARMADE_TEST_DIR=/srv/StarMade` passed 1,632 tests
+and covered 30,215 lines and 9,844 branches in 132 source files, with no
+skips. The isolated package and independent wire and LZ4 checks passed.
+
+```sh
+npm run build
+node scripts/benchmark-wire-hotpaths.mjs /path/to/2.2.2/dist/index.js
+```
+
+## 2.2.2 compared with 2.2.1
+
 This pass compares Decoder 2.2.2 with 2.2.1 using the same API entry points,
 file buffers and codec settings. Node 20.20.2 on Linux x86-64, 13 paired
 measurements after three warmups. Each pair alternates execution order. The
