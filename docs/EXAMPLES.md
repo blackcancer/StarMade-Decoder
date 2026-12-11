@@ -4,7 +4,12 @@ These examples use the current public package API. See the [migration contract](
 
 All examples use ESM syntax. Replace paths with files from your StarMade installation.
 
-> **Note:** before parsing `.ent` files containing SERIALIZABLE payloads, call `registerAllFactories()` once at startup.
+The [packaged compatibility example](../examples/compatibility.ts) runs against
+the installed SDK in CI. See [developer workflows](DEVELOPER_WORKFLOWS.md) for
+typed opening, patch previews and CLI usage.
+
+> These low-level examples use the global factory registry. Register the native
+> factories before reading any document containing SERIALIZABLE payloads.
 
 ```ts
 import { registerAllFactories } from 'starmade-decoder';

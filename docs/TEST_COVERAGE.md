@@ -1,5 +1,14 @@
 # Exact line and branch coverage
 
+## Qualification of 2.3.0
+
+With `STARMADE_TEST_DIR=/srv/StarMade npm run coverage:check`, **1,661 tests
+passed**. The exact gate verified 31,324/31,324 lines and 10,483/10,483
+branches across 141 production source files, with zero skips. The isolated
+package test compiles and executes the compatibility example against the
+published declarations and exercises the packaged CLI. Independent binary,
+Python LZ4 and native liblz4 checks also passed.
+
 ## Qualification on 23 September 2026
 
 With `STARMADE_TEST_DIR=/srv/StarMade npm run coverage:check`, **1,547 tests pass**

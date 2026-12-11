@@ -1,6 +1,7 @@
 # Getting Started with StarMade-Decoder
 
-> **2.0.0 format classes:** Start with [the class guide](FORMAT_MODELS.md) for block/catalogue editing, blueprint grids, inventories and configurable limits.
+Start with [developer workflows](DEVELOPER_WORKFLOWS.md) for typed opening and
+diagnostics, or [format classes](FORMAT_MODELS.md) for the editing models.
 
 > **Earlier integrity update:** [Read the migration contract](INTEGRITY_AND_MIGRATION.md) for strict parsing, v7 LZ4, TagDocument, geometry context and changed error handling. Older examples using `writeTo` serialize only the root Tag, not its complete file envelope.
 
@@ -57,7 +58,10 @@ Use from TypeScript or JavaScript with ESM imports:
 import { readFrom, writeTo, Ship, FactionManager } from 'starmade-decoder';
 ```
 
-> **Call `registerAllFactories()` before parsing any `.ent` file.** This registers the 7 SERIALIZABLE decoders (ship control links, block counts, etc.). Without it, low-level Tag reads reject those payloads. The [typed document API](DEVELOPER_WORKFLOWS.md) supplies native factories automatically.
+> Direct Tag and entity readers use the legacy global registry by default.
+> Call `registerAllFactories()` before reading files with SERIALIZABLE payloads,
+> or pass `{ factories: createTagFactories() }` to readers accepting Tag read
+> options. The typed document API supplies the native factories automatically.
 >
 > ```ts
 > import { registerAllFactories } from 'starmade-decoder';
@@ -159,7 +163,9 @@ StarMade/                              ← starmadeDir in SMToolConfig
 | `*.sbv` | Subtitle text | `SubtitleDocument.fromBuffer(data)` |
 | `systemNames.syl` | Syllable/flag text | `SystemNamesDocument.fromBuffer(data)` |
 
-> **Auto-detect from filename:** `parseSegmentControllerEntity(root, filename)` reads the file name and returns the right subclass (`Ship`, `SpaceStation`, `ShopSpaceStation`, or `FloatingRock`) automatically.
+> `openDocument(path)` uses recognized filenames to select typed entity and
+> document models. Supply `{ format: 'tag' }` to inspect the underlying Tag
+> tree or pass the exact format to resolve an ambiguous name or envelope.
 
 ---
 

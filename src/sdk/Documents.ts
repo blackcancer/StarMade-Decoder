@@ -37,16 +37,23 @@ import { SkinDocument } from '../skin/SkinDocument.js';
 
 /** Independent limits for dispatch and for the selected format's decoder. */
 export interface OpenDocumentOptions<F extends DocumentFormat = DocumentFormat> extends DocumentLimits {
+  /** Overrides discovery and narrows the returned document type. */
   format?: F;
 }
 
 /** Configuration shared by document codecs after format selection. */
 interface DocumentLimits {
+  /** Format hint for byte inputs, or an alternate name for path discovery. */
   filename?: string;
+  /** File size or aggregate folder size in bytes, default 256 MiB. */
   maxInputBytes?: number;
+  /** Resource limits forwarded to codecs using the common format budgets. */
   formats?: FormatLimits;
+  /** Tag decoding limits and custom SERIALIZABLE factory extensions. */
   tags?: TagReadOptions;
+  /** Archive and folder budgets, plus per-region and metadata options. */
   blueprint?: BlueprintParseOptions;
+  /** Name-to-ID mappings for XML configurations with symbolic block types. */
   blockTypes?: Map<string, number>;
 }
 
@@ -178,7 +185,13 @@ export function readDocumentBytes(filename: string, maximum: number, prefixOnly 
   } finally { fs.closeSync(descriptor); }
 }
 
-/** Detects a format hint without inflating archives or treating generic signatures as proof. */
+/**
+ * Detects a format hint without inflating archives.
+ * @param source - Local path or document bytes. File paths are probed with at most four bytes.
+ * @param filename - Optional alternate filename used for dispatch.
+ * @returns A format hint, an ambiguous ZIP/GZIP envelope or an unknown result.
+ * @throws {Error} If a path cannot be read as a regular file or a directory.
+ */
 export function probeFormat(source: string | Uint8Array, filename?: string): FormatProbe {
   if (typeof source === 'string') {
     const stat = fs.lstatSync(source);
@@ -206,7 +219,13 @@ export function probeFormat(source: string | Uint8Array, filename?: string): For
   return { kind: 'unknown' };
 }
 
-/** Opens bytes or a local path with built-in Tag factories and explicit format resolution. */
+/**
+ * Opens bytes or a local path using the selected codec and built-in Tag factories.
+ * @param source - A regular file, a blueprint folder path, or document bytes.
+ * @param options - Explicit format and any resource or factory overrides.
+ * @returns The typed model and its serializer. The model's codec defines byte preservation.
+ * @throws {DecodeError} If the source cannot be opened, parsed or identified.
+ */
 export function openDocument<F extends DocumentFormat>(source: string | Uint8Array,
   options: OpenDocumentOptions<F> & { format: F }): OpenedDocument<F>;
 /** Opens a document selected from filename hints, exposing a discriminated model union. */
@@ -244,7 +263,12 @@ export function openDocument(source: string | Uint8Array, options: OpenDocumentO
   }
 }
 
-/** Opens a document without throwing for malformed input or ordinary I/O failures. */
+/**
+ * Opens a document and returns a diagnostic for malformed input or ordinary I/O failures.
+ * @param source - A local document path or bytes.
+ * @param options - Explicit format and any resource or factory overrides.
+ * @returns A success result with the selected model, or a structured diagnostic.
+ */
 export function tryOpenDocument<F extends DocumentFormat>(source: string | Uint8Array,
   options: OpenDocumentOptions<F> & { format: F }): OpenDocumentResult<F>;
 /** Reports success or a structured error for a document selected from filename hints. */

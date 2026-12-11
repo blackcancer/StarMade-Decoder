@@ -8,17 +8,50 @@ StarMade-Decoder is an ESM TypeScript SDK. After build, public symbols are expor
 import { readFrom, writeTo, Ship, BlockRegistry } from 'starmade-decoder';
 ```
 
-> **Important:** call `registerAllFactories()` once at startup before parsing any `.ent` file that contains SERIALIZABLE payloads (ships, stations, players).
->
-> ```ts
-> import { registerAllFactories } from 'starmade-decoder';
-> registerAllFactories();
-> ```
+> `openDocument` supplies native SERIALIZABLE factories automatically.
+> Direct Tag readers use the global factory registry when no per-read map is
+> supplied. Use `createTagFactories()` for an independent map or
+> `registerAllFactories()` to populate the global registry.
 
 ---
 
-Use the [developer workflows](DEVELOPER_WORKFLOWS.md) for typed document opening,
-patches, range reads and the diagnostic CLI.
+## Document dispatch and diagnostics
+
+| API | Contract |
+| --- | --- |
+| `probeFormat(source, filename?)` | Accepts a local path or bytes. Returns a filename or directory hint, an ambiguous ZIP/GZIP envelope, or `unknown`. Probing a file reads up to four bytes. |
+| `openDocument(source, options?)` | Opens the selected model. An explicit `format` narrows the TypeScript result. Otherwise narrow the returned union using `result.format`. |
+| `tryOpenDocument(source, options?)` | Same decoder with `{ ok: true, value }` or `{ ok: false, diagnostic }`. |
+| `result.toBuffer(revision?)` | Serializes the opened model or a replacement of the same model type. The selected codec controls byte preservation. |
+| `decodeDiagnostic(error, context?, fallback?)` | Projects an exception onto a stable `code` and `message`. Source diagnostics can include `path`, byte `offset`, `format`, `version` and `field`. |
+
+`OpenDocumentOptions.maxInputBytes` defaults to 256 MiB. `formats`, `tags` and
+`blueprint` pass limits to the selected codec. `blockTypes` resolves named XML
+block IDs. `filename` supplies a hint for byte inputs or overrides a path's
+format hint. See the [complete format list and examples](DEVELOPER_WORKFLOWS.md#open-documents-and-diagnose-failures).
+
+## Prepared edits and inspection
+
+- `documentRevision(bytes)` computes a hex SHA-256 revision. The prepared patch
+  carries `expectedRevision`, `changes` and `apply(current)`.
+- `prepareInventoryPatch` takes slot replacements or removals.
+  `prepareCataloguePatch` takes updates, new definitions or removals by ID.
+  Both return immutable model revisions. `prepareBlueprintPatch` takes entity-local
+  block edits and returns archive bytes, with changed resource paths and
+  cross-reference diagnostics available before writing.
+- `publishDocumentPatch` replaces an existing byte-backed file after checking
+  its revision under a cooperative writer lock. See the
+  [persistence contract](DEVELOPER_WORKFLOWS.md#preview-and-publish-edits).
+- `planBlockIdRemap` proposes matches from mod namespaces or catalogue type
+  names. `prepareBlueprintBlockRemap` stages approved matches in geometry.
+  `validateBlueprintReferences` reports count, control, docking and catalogue
+  issues without rewriting any resource.
+- `walkTags`, `tagAt` and `replaceTagAt` address values by ordered wire indices.
+  `describeBlockDefinition`, `BLOCK_DEFINITION_SCHEMA` and
+  `validateBlockDefinitionUpdate` expose detached field data and diagnostics.
+
+See [developer workflows](DEVELOPER_WORKFLOWS.md) for complete examples and
+the packaged diagnostic CLI.
 
 ## High-level `.ent` slot objects
 
@@ -282,7 +315,14 @@ SERIALIZABLE tags carry a 1-byte `factoryId` and a binary payload. A registered 
 
 ### `registerAllFactories(): void`
 
-Registers all 7 known StarMade factories. **Must be called once before parsing any file with SERIALIZABLE payloads.**
+Registers all seven native factories in the legacy global registry. Use it
+before direct parsing of SERIALIZABLE payloads when using that registry.
+
+### `createTagFactories(extensions?): ReadonlyMap<number, SerializableTagFactory>`
+
+Creates an independent registry. An extension registered under a native ID
+overrides that native factory in the returned map. Pass it as `factories`
+in `TagReadOptions` or `tagFactories` in blueprint options.
 
 | Factory ID | Type |
 |-----------|------|
@@ -1271,7 +1311,10 @@ const resources = current.resourcesToBytes(); // 16 bytes
 
 ### Demand-driven blueprint streams
 
-`streamSmd3(pathOrBytes, options?)` returns an `AsyncGenerator<Smd3StreamEvent>`.
+`streamSmd3(pathOrBytesOrRangeSource, options?)` returns an
+`AsyncGenerator<Smd3StreamEvent>`. A `RandomAccessSource` supplies `size` and
+`readAt(offset, length, signal?)`. `readSmd3SegmentAt(source, slot, options?)`
+reads the table and the selected record, returning `null` for an empty slot.
 `streamBlueprintFolder(folderPath, options?)` and `streamSment(filename, options?)`
 return `AsyncGenerator<BlueprintStreamEvent>`. These APIs coexist with the eager
 parsers and editing documents; their events do not mutate source data. Each
@@ -1306,6 +1349,12 @@ bounded ZIP32 central index. Geometry entries above `maxBufferedEntryBytes`
 smaller entries are buffered. Encrypted,
 ZIP64, multi-disk and unsafe entries fail explicitly. Legacy `.smd0`–`.smd2`
 regions need migration before streamed geometry is available.
+
+`inspectBlueprint(path, options?)` returns a metadata-only manifest with the
+entity tree, each entity's resource paths, and its own terminal outcome.
+`manifest.streamRegion(resource, signal?)` opens a selected SMD3 region.
+Metadata scan completion covers only the manifest. Check the region stream's
+terminal event for geometry validation. See [manifest usage](DEVELOPER_WORKFLOWS.md#inspect-without-decoding-geometry).
 
 ### Block and hierarchy classes
 

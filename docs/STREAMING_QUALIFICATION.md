@@ -2,16 +2,18 @@
 
 `streamSmd3(source, options?)`, `streamBlueprintFolder(path, options?)` and
 `streamSment(path, options?)` are public `AsyncIterable` generators. They leave
-the existing eager parsers and lossless editing documents unchanged. Register
-serializable factories before reading blueprint Tag metadata:
+the existing eager parsers and lossless editing documents available. Supply a
+local factory map when streaming blueprint Tag metadata:
 
 ```ts
-import { registerAllFactories, streamSment } from 'starmade-decoder';
+import { createTagFactories, streamSment } from 'starmade-decoder';
 
-registerAllFactories();
 const controller = new AbortController();
 let finalStatus: string | undefined;
-for await (const event of streamSment('Ship.sment', { signal: controller.signal })) {
+for await (const event of streamSment('Ship.sment', {
+  signal: controller.signal,
+  tagFactories: createTagFactories(),
+})) {
   if (event.kind === 'entity') {
     // event.path is stable; event.parentPath links the docking hierarchy.
     // Retain metadata or text here if needed; the stream retains no entity tree.
@@ -26,6 +28,11 @@ for await (const event of streamSment('Ship.sment', { signal: controller.signal 
 }
 if (finalStatus !== 'complete') throw new Error(`Incomplete blueprint: ${finalStatus ?? 'iterator closed'}`);
 ```
+
+For metadata-first viewers, `inspectBlueprint` reads the hierarchy and resource
+names without decoding geometry. To branch from the manifest into a selected
+region, or read a single SMD3 slot through a range adapter, see
+[developer workflows](DEVELOPER_WORKFLOWS.md#inspect-without-decoding-geometry).
 
 The generator does not prefetch: advancing the iterator requests the next
 metadata resource or segment. A plain `.smd3` file reads its fixed header and

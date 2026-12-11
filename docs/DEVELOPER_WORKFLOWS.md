@@ -9,6 +9,7 @@ previewable format edits and read-only inspection tools to the existing SDK.
 import { openDocument, probeFormat, tryOpenDocument } from 'starmade-decoder';
 
 const hint = probeFormat('example.ent');
+if (hint.kind === 'ambiguous') console.log(hint.candidates);
 const entity = openDocument('example.ent', { format: 'tag' });
 const server = openDocument('server.cfg', { format: 'server-config' });
 const edited = server.document.set('SECTOR_SIZE', 6000);
@@ -22,6 +23,13 @@ Explicit format selection takes precedence. Document dispatch supports local
 paths or typed arrays. Select the underlying reader for specialized data such
 as individual binary database columns or incremental chat logs.
 
+| Family | Explicit format values |
+| --- | --- |
+| Tag and persisted entities | `tag`, `player-state`, `player-character`, `ship`, `station`, `shop-station`, `floating-rock`, `floating-items` |
+| World data | `faction`, `catalog`, `trading`, `chat-channels`, `npc-factions`, `simulation` |
+| Blueprint and geometry | `blueprint-folder`, `sment`, `smd3`, `smbph`, `smbpl`, `smbpm`, `smbmm`, `smtpl` |
+| Config and auxiliary files | `server-config`, `block-config`, `xml`, `smskin`, `seed`, `smdat`, `sbv`, `system-names` |
+
 Built-in SERIALIZABLE factories are available in the dispatcher and blueprint
 manifest. Set `tags.factories` or `blueprint.tagFactories` for custom readers.
 `createTagFactories(extensions)` gives low-level readers an independent registry.
@@ -29,8 +37,8 @@ Unknown IDs fail with `E_UNSUPPORTED` because their length is unspecified.
 The legacy global registry and registration API remain available.
 
 The codec's own writer controls byte-exactness. Source-aware codecs preserve
-their envelopes. Standalone header, logic, template and block-catalogue codecs
-may normalize on serialization, as reported by the CLI roundtrip command.
+their envelopes. Standalone header, logic, metadata, template and block-catalogue
+codecs may normalize on serialization, as reported by the CLI roundtrip command.
 Use a full `BlueprintDocument` for source-preserving edits of its members.
 
 ## Preview and publish edits
@@ -63,6 +71,11 @@ For other storage, carry the revision into that storage's compare-and-swap
 operation. Inventory and catalogue patches return validated immutable models.
 Persist those via the owning entity or catalogue writer.
 
+The default edit limit is 10,000 operations. A blueprint patch's
+`changes[].before` and `changes[].after` are unsigned canonical block words.
+Decode them with `BlockState.fromWord` to render a field-level preview.
+An edit followed by its reversal in the same batch produces no cell change.
+
 `validateBlueprintReferences` reports count discrepancies, absent control
 sources, wrong or absent targets, dangling attachments and unresolved catalogue
 IDs. The caller decides which diagnostics block publication. Use
@@ -80,6 +93,9 @@ and resource names. Its end status covers the manifest scan. Use
 terminal status. A ZIP region must be extracted and CRC-checked before segment
 decoding. A manifest records resource names from the scan. Reading a selected
 region opens the current source, subject to the same bounds and path checks.
+Passing a path absent from the returned manifest rejects the request. Read
+failures for a listed resource appear in its terminal event. ZIP regions above
+`maxBufferedEntryBytes` spool to a temporary file before decoding.
 
 For one SMD3 region, `readSmd3SegmentAt(source, slot)` reads its table and one
 record. `streamSmd3(source)` also accepts a `RandomAccessSource` with `size` and
@@ -94,12 +110,17 @@ Use `walkTags(root)`, `tagAt(root, [index, ...])` and
 anonymous fields and typed values. Path indices are zero-based, with empty
 path denoting the root and STRUCT terminators excluded. Serialize the returned
 tree with the original Tag document to retain the envelope.
+Walk and lookup return borrowed Tags. Replacement returns a detached tree and
+requires the stored Tag type to match.
 
 `describeBlockDefinition(block)` provides detached typed values.
 `block.toXmlNode()` provides detached lexical fields and existing extension
 properties for XML-oriented tooling. `BLOCK_DEFINITION_SCHEMA` describes
 persisted fields and `validateBlockDefinitionUpdate` returns diagnostics by
 field. Existing definitions retain unrelated legacy values during edits.
+The schema describes accepted update shapes and selected field bounds.
+`optional` denotes a field that can be omitted from creation. Use
+`toXmlNode()` to inspect presence in the serialized configuration.
 
 ## Run the diagnostic CLI
 

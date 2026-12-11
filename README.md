@@ -71,17 +71,14 @@ published package must not contain Java source files or Java binaries.
 
 ```ts
 import fs from 'node:fs';
-import { readTagDocument, registerAllFactories, toJSON } from 'starmade-decoder';
+import { openDocument, toJSON } from 'starmade-decoder';
 
-const data = fs.readFileSync('server-database/world0/FACTIONS.fac');
-registerAllFactories();
-const document = readTagDocument(data);
-const root = document.root;
+const opened = openDocument('server-database/world0/FACTIONS.fac', { format: 'tag' });
+const root = opened.document.root;
 
 console.log(toJSON(root, 2));
 
-const out = document.toBuffer(root);
-fs.writeFileSync('FACTIONS.edited.fac', out);
+fs.writeFileSync('FACTIONS.copy.fac', opened.toBuffer());
 ```
 
 ## Lossless blueprint editing
@@ -107,11 +104,12 @@ explicit `overwrite: true`; new ZIPs from plain folders have a new envelope.
 ## Streaming for StarMade-3D
 
 ```ts
-import { registerAllFactories, streamBlueprintFolder } from 'starmade-decoder';
+import { createTagFactories, streamBlueprintFolder } from 'starmade-decoder';
 
-registerAllFactories();
 let complete = false;
-for await (const event of streamBlueprintFolder('/srv/StarMade/blueprints/Ship')) {
+for await (const event of streamBlueprintFolder('/srv/StarMade/blueprints/Ship', {
+  tagFactories: createTagFactories(),
+})) {
   if (event.kind === 'entity') {
     // Store event.path, event.parentPath, offset/worldOffset and metadata.
   } else if (event.kind === 'segment') {
@@ -149,7 +147,6 @@ console.log(blocks.getElementInfoByTypeName('CARGO_SPACE')?.render.defaultOrient
 ## Documentation
 
 - [Developer workflows](docs/DEVELOPER_WORKFLOWS.md) — typed opening, diagnostics, patch previews, CLI and compatibility fixtures
-
 - [Getting started guide](docs/GUIDE.md) — file system overview, first steps, common pitfalls
 - [Format classes](docs/FORMAT_MODELS.md) — ownership, limits, block/catalogue and inventory examples
 - [API reference](docs/API.md) — complete method and field documentation

@@ -21,9 +21,16 @@ import type { BlockIdResolution } from '../smd3/BlockRemapping.js';
 
 /** Checks the actual storage read by the caller before returning an independent prepared output. */
 export interface PreparedPatch<T, C> {
+  /** Hex SHA-256 of the bytes representing the source revision. */
   readonly expectedRevision: string;
+  /** Detached before/after preview for the effective changes. */
   readonly changes: readonly C[];
-  /** Applies a fully prepared output only if the given source still matches. */
+  /**
+   * Applies the prepared revision if the supplied source still matches.
+   * @param current - Latest source bytes or immutable model.
+   * @returns Prepared output. Byte-backed output is a detached copy.
+   * @throws {DecodeError} With `E_CONFLICT` if the revision changed.
+   */
   apply(current: T): T;
 }
 
@@ -32,7 +39,14 @@ export function documentRevision(bytes: Uint8Array): string {
   return createHash('sha256').update(bytes).digest('hex');
 }
 
-/** Replaces one existing file after checking its revision under a cooperative SDK writer lock. */
+/**
+ * Replaces one existing file after checking its revision under a cooperative SDK writer lock.
+ * @param filename - Destination file. The enclosing path must resolve without symbolic links.
+ * @param patch - Prepared byte patch carrying the expected source revision.
+ * @param maxBytes - Maximum input and output size, default 256 MiB.
+ * @throws {DecodeError} For revision conflicts, unsupported paths or resource limits.
+ * @throws {Error} For filesystem errors. The lock coordinates SDK writers.
+ */
 export function publishDocumentPatch(filename: string, patch: PreparedPatch<Uint8Array, unknown>,
   maxBytes = 256 * 1024 * 1024): void {
   const maximum = boundedInteger(maxBytes, 'maxBytes');
@@ -163,7 +177,13 @@ export interface BlueprintPatchOptions extends BlueprintParseOptions {
   config?: Pick<BlockConfig, 'getById'>;
 }
 
-/** Stages a complete archive update while reusing the existing sector- and ZIP-preserving writers. */
+/**
+ * Stages a complete archive update through the sector- and ZIP-preserving writers.
+ * @param source - Original .sment bytes.
+ * @param edits - Entity-local block replacements, processed in iteration order.
+ * @param options - Archive limits, an edit limit and an optional block catalogue.
+ * @returns A byte patch with its resource, block and cross-reference previews.
+ */
 export function prepareBlueprintPatch(source: Uint8Array, edits: Iterable<BlueprintBlockEdit>,
   options: BlueprintPatchOptions = {}): PreparedBlueprintPatch {
   const doc = BlueprintDocument.fromSment(source, options);
@@ -200,7 +220,13 @@ function stageBlueprintPatch(source: Uint8Array, doc: BlueprintDocument, hierarc
   };
 }
 
-/** Stages only explicitly approved mappings for occupied blueprint cells; the preview exposes broken references. */
+/**
+ * Stages explicitly approved mappings for occupied blueprint cells.
+ * @param source - Original .sment bytes.
+ * @param approved - Resolved, unique mappings returned by block ID planning.
+ * @param options - Archive limits, an edit limit and an optional destination catalogue.
+ * @returns A geometry patch. Changed control references are reported in its diagnostics.
+ */
 export function prepareBlueprintBlockRemap(source: Uint8Array, approved: Iterable<BlockIdResolution>,
   options: BlueprintPatchOptions = {}): PreparedBlueprintPatch {
   const translation = new Map<number, number>();
