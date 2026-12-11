@@ -58,8 +58,8 @@ function inherit<T extends object>(before: object, after: T): T {
   const saved = origins.get(before); if (saved) origins.set(after, saved); return after;
 }
 /** Patches changed fields, filling newly introduced historical slots with their actual wire defaults. */
-function render(model: object, fields: Fields, initial: Tag): Tag {
-  const origin = origins.get(model), root = source(model) ?? initial, children = parts(root), defaults = parts(initial);
+function render(model: object, fields: Fields, initial: Tag, before = source(model)): Tag {
+  const origin = origins.get(model), root = before ?? initial, children = parts(root), defaults = parts(initial);
   for (const [index, value] of fields) {
     if (origin?.fields.get(index)?.equals(writeTo(value, options(model)))) continue;
     while (children.length <= index) children.push(defaults[children.length]);
@@ -68,8 +68,8 @@ function render(model: object, fields: Fields, initial: Tag): Tag {
   const result = Tags.struct(root.name, children); writeTo(result, options(model)); return result;
 }
 /** Preserves a collection's original name while replacing its validated records. */
-function collection(model: object, index: number, values: Tag[], name: string | null): Tag {
-  const before = source(model), previous = before && parts(before)[index];
+function collection(before: Tag | undefined, index: number, values: Tag[], name: string | null): Tag {
+  const previous = before && parts(before)[index];
   return Tags.struct(previous ? previous.name : name, values);
 }
 /** Validates actual signed wire ranges before builders can normalize values. */
@@ -230,10 +230,10 @@ export class Faction implements FactionFields {
     const result = inherit(this, Faction.create(fields, options(this))); result.toTag(); return result;
   }
   /** Current modeled fields; collection and role names are retained from the source snapshot. */
-  private fields(): Fields {
+  private fields(before: Tag | undefined): Fields {
     return new Map([
       [0, Tags.string(null, this.code)], [1, Tags.string(null, this.name)], [2, Tags.string(null, this.description)],
-      [3, Tags.long(null, this.dateCreated)], [4, collection(this, 4, this.people.map(member => member.toTag()), 'mem')],
+      [3, Tags.long(null, this.dateCreated)], [4, collection(before, 4, this.people.map(member => member.toTag()), 'mem')],
       [5, Tags.bool(null, this.openToJoin)], [6, this.roles], [7, Tags.string('home', this.homebaseUID)],
       [8, Tags.string('pw', this.password)], [9, Tags.int('id', this.id)], [10, Tags.bool('fn', this.allyNeutral)],
       [11, Tags.bool('en', this.attackNeutral)], [15, Tags.int(null, this.factionMode)], [17, Tags.bool(null, this.showInHub)], [18, Tags.float(null, this.factionPoints)],
@@ -246,10 +246,10 @@ export class Faction implements FactionFields {
       Tags.byte('fn', 0), Tags.byte('en', 0), Tags.vector3i(null, 0, 0, 0), Tags.byte('aw', 0), Tags.struct('mem', []), Tags.int(null, 0),
       Tags.vector3f(null, 0, 0, 0), Tags.byte(null, 0), Tags.float(null, 0), Tags.int(null, 0), ...Array.from({ length: 6 }, () => Tags.float(null, 0)),
       Tags.int(null, 0), Tags.float(null, 0), Tags.struct(null, []), Tags.byte(null, 0)]);
-    const fields = this.fields(), before = source(this);
+    const before = source(this), fields = this.fields(before);
     // The game reads factionPoints only when the full statistics group through slot 25 exists.
     if (before && parts(before).length < 26 && this.factionPoints !== 0) for (let index = 19; index <= 25; index++) fields.set(index, parts(initial)[index]);
-    return render(this, fields, initial);
+    return render(this, fields, initial, before);
   }
   /** Reads mandatory fields and only the historical optional suffixes supported by the game. */
   static fromTag(tag: Tag, id: number, opts: TagReadOptions = {}): Faction {
@@ -266,7 +266,7 @@ export class Faction implements FactionFields {
       parts(data[4]).map(member => FactionMember.fromTag(member, local)), data[5].getByte() === 1, data[7].getString(), data[8].getString(),
       data[10].getByte() !== 0, data[11].getByte() !== 0, data[18] ? data[18].getFloat() : 0, data[15] ? data[15].getInt() : 0,
       data[17] ? data[17].getByte() !== 0 : false, npc(factionId), data[6], data[0].getString(), local);
-    origins.set(result, { bytes: writeTo(root, local), fields: new Map() }); remember(result, root, result.fields()); return result;
+    remember(result, root, result.fields(root)); return result;
   }
   /** Describes the current faction without exposing passwords or permission masks. */
   toString(): string { return `Faction(id=${this.id}, name="${this.name}", members=${this.memberCount}, npc=${this.isNPC})`; }
@@ -356,11 +356,11 @@ export class FactionManager {
     }
     const result = new FactionManager(legacy ? 0 : data[0].getByte(), entries,
       parts(data[relationIndex]).map(entry => FactionRelation.fromTag(entry, local)), data[timeIndex] ? data[timeIndex].getLong() : 0n, local);
-    wrappers.set(result, saved); origins.set(result, { bytes: writeTo(template, local), fields: new Map() }); remember(result, template, result.fields()); return result;
+    wrappers.set(result, saved); remember(result, template, result.fields(template)); return result;
   }
   /** Renders actual collection slots, preserving original wrapper keys even when an old key differs from the inner ID. */
-  private fields(): Fields {
-    const before = source(this), legacy = before?.name === 'factions-v0' || before?.name === 'factions-v1';
+  private fields(before: Tag | undefined): Fields {
+    const legacy = before?.name === 'factions-v0' || before?.name === 'factions-v1';
     const factionIndex = legacy ? 0 : 3, relationIndex = legacy ? 3 : 6, fields: Fields = new Map();
     const entries = [...this.entries].map(([id, faction]) => {
       const data = faction.toTag(); if (before?.name === 'factions-v0') return data;
@@ -368,15 +368,16 @@ export class FactionManager {
       children[1] = data; return Tags.struct(wrapper ? wrapper.name : null, children);
     });
     if (!legacy) fields.set(0, Tags.byte(null, this.version));
-    fields.set(factionIndex, collection(this, factionIndex, entries, null));
-    fields.set(relationIndex, collection(this, relationIndex, this.links.map(relation => relation.toTag()), null));
+    fields.set(factionIndex, collection(before, factionIndex, entries, null));
+    fields.set(relationIndex, collection(before, relationIndex, this.links.map(relation => relation.toTag()), null));
     fields.set(legacy ? 5 : 8, Tags.long(null, this.lastUpdate)); return fields;
   }
   /** Builds a current archive or retains the entire historical/opaque source tree. */
   toTag(): Tag {
-    return render(this, this.fields(), Tags.struct('factions-v2', [Tags.byte(null, this.version), Tags.struct(null, []), Tags.struct(null, []),
+    const before = source(this);
+    return render(this, this.fields(before), Tags.struct('factions-v2', [Tags.byte(null, this.version), Tags.struct(null, []), Tags.struct(null, []),
       Tags.struct(null, []), Tags.struct(null, []), Tags.struct('NStruct', []), Tags.struct(null, []), Tags.struct(null, []),
-      Tags.long(null, this.lastUpdate), Tags.struct(null, []), Tags.int(null, 0)]));
+      Tags.long(null, this.lastUpdate), Tags.struct(null, []), Tags.int(null, 0)]), before);
   }
   /** Returns detached file bytes, preserving compression/version/trailing data exactly when unchanged. */
   toBuffer(): Buffer { const document = documents.get(this); return document ? document.toBuffer(this.toTag()) : writeTo(this.toTag(), options(this)); }

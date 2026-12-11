@@ -25,9 +25,11 @@ describe('TagModelFile source envelopes',()=>{
       const input=compressed?gzipSync(Buffer.concat([bytes.subarray(2),trailing]),{level:9}):Buffer.concat([bytes,trailing]);
       if(compressed)input.writeUInt32LE(123456,4);
       const original=Buffer.from(input),file=TagModelFile.fromBuffer(new Uint8Array(input));input.fill(0);assert.deepEqual(file.toBuffer(),original);
+      file.toBuffer().fill(0);assert.deepEqual(file.toBuffer(),original);
       const edited=file.withRoot(replaceTagField(file.root,0,Tags.int(null,10))),out=edited.toBuffer(),doc=readTagDocument(out);
       assert.equal(doc.compressed,compressed);assert.equal(doc.root.getStruct()[0].getInt(),10);assert.deepEqual(doc.trailingData,trailing);
       if(!compressed)assert.equal(doc.version,-217);else assert.deepEqual(gunzipSync(out).subarray(-4),trailing);
+      out.fill(0);assert.equal(readTagDocument(edited.toBuffer()).root.getStruct()[0].getInt(),10);
       assert.deepEqual(edited.withRoot(edited.originalRoot).toBuffer(),original);
     }
   });

@@ -10,12 +10,14 @@ import { tagModelOptions } from './TagModel.js';
 export class TagModelFile {
   private readonly bytes: Buffer;
   private readonly originalBytes: Buffer;
+  private readonly encodedFile: Buffer;
   readonly options: TagReadOptions;
   /** Validates and snapshots a supplied tree; only an explicit file read has a source envelope. */
   constructor(root: Tag, options: TagReadOptions = {}, private readonly document?: TagDocument, originalBytes?: Buffer) {
     this.options = Object.freeze(tagModelOptions(options)); this.bytes = writeTo(root, this.options);
     this.originalBytes = Buffer.from(originalBytes ?? this.bytes);
-    if (document) document.toBuffer(root); Object.freeze(this);
+    this.encodedFile = document ? document.toBuffer(root) : this.bytes;
+    Object.freeze(this);
   }
   /** Complete detached tree, safe to edit without mutating the source model. */
   get root(): Tag { return readFrom(this.bytes, this.options); }
@@ -24,7 +26,7 @@ export class TagModelFile {
   /** Returns a validated revision carrying the original envelope and limits. */
   withRoot(root: Tag): TagModelFile { return new TagModelFile(root, this.options, this.document, this.originalBytes); }
   /** Emits an unchanged source exactly and preserves its envelope after edits. */
-  toBuffer(): Buffer { return this.document ? this.document.toBuffer(this.root) : Buffer.from(this.bytes); }
+  toBuffer(): Buffer { return Buffer.from(this.encodedFile); }
   /** Reads once with shared budgets, then uses local limits for internal copies. */
   static fromBuffer(data: Uint8Array, options: TagReadOptions = {}): TagModelFile {
     const document = readTagDocument(data, options);

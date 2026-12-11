@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.1 — 2026-12-11
+
+- Reuse the restored faction Tag tree while projecting fields and avoid snapshotting the same source twice.
+- Retain the validated output of immutable Tag model revisions so repeated exports only copy the encoded bytes.
+- Verify exact unchanged output and edit/revert behavior across plain and gzip envelopes, including trailing bytes.
+
 ## 2.1.0 — 2026-09-24
 
 - Add on-demand `AsyncIterable` streams for loose SMD3 regions, blueprint
