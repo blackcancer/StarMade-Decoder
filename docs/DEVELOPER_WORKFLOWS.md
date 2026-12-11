@@ -3,6 +3,10 @@
 StarMade-Decoder 2.3 adds typed document dispatch, structured diagnostics,
 previewable format edits and read-only inspection tools to the existing SDK.
 
+Install the SDK using the [README instructions](../README.md#install).
+The examples use the public npm entry point. If you installed the GitHub
+Packages distribution, import from `@blackcancer/starmade-decoder`.
+
 ## Open documents and diagnose failures
 
 ```ts

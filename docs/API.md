@@ -2,7 +2,10 @@
 
 This reference describes the current SDK source. See the [migration contract](INTEGRITY_AND_MIGRATION.md) for incompatible format corrections, strict parsing and file-preservation guarantees.
 
-StarMade-Decoder is an ESM TypeScript SDK. After build, public symbols are exported from `starmade-decoder`. Examples below use the package entry point; internal helper modules are not part of the documented API.
+StarMade-Decoder is an ESM TypeScript SDK. Public symbols are exported from
+`starmade-decoder` on npm and `@blackcancer/starmade-decoder` on GitHub Packages.
+See the [installation guide](../README.md#install) for both commands. Examples
+below use the npm entry point. The public API is available from the package root.
 
 ```ts
 import { readFrom, writeTo, Ship, BlockRegistry } from 'starmade-decoder';

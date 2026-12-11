@@ -53,11 +53,14 @@ SDK 2.0.1 cells require an explicit `legacy-sdk` profile; see
 
 ## Install
 
-Requires **Node.js 20.19.0 or newer** and ESM.
+Requires **Node.js 20.19.0 or newer** and ESM. Run the installation command
+in the existing Node.js project that will use the SDK. For a new project,
+run `npm init -y` first. Use `.mjs` files or set `"type": "module"` in your
+project's `package.json`.
 
 ### npm
 
-Install the public [npm package](https://www.npmjs.com/package/starmade-decoder/v/2.3.0).
+Install the public package from [npmjs.com](https://www.npmjs.com/package/starmade-decoder/v/2.3.0).
 
 ```sh
 npm install starmade-decoder@2.3.0
@@ -66,8 +69,10 @@ npm install starmade-decoder@2.3.0
 ### GitHub Packages
 
 Install the scoped [GitHub package](https://github.com/blackcancer/StarMade-Decoder/pkgs/npm/starmade-decoder).
-When npm prompts for a password, use a GitHub personal access token (classic)
-with `read:packages`. [GitHub registry authentication](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-npm-registry#authenticating-with-a-personal-access-token).
+Sign in using your GitHub username and a personal access token (classic) with
+`read:packages` as the password. The login command associates the
+`@blackcancer` scope with GitHub Packages in your npm configuration. Other
+packages continue to use your default registry. [GitHub registry authentication](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-npm-registry#authenticating-with-a-personal-access-token)
 
 ```sh
 npm login --scope=@blackcancer --registry=https://npm.pkg.github.com --auth-type=legacy
@@ -76,6 +81,15 @@ npm install @blackcancer/starmade-decoder@2.3.0
 
 Use the module name you installed in your imports. The SDK examples use
 `starmade-decoder`. For GitHub Packages, import from `@blackcancer/starmade-decoder`.
+Both installs provide the `starmade-decoder` command. Run
+`npm exec -- starmade-decoder --help` from your project.
+
+The [2.3.0 release](https://github.com/blackcancer/StarMade-Decoder/releases/tag/v2.3.0)
+also provides an installable archive.
+
+```sh
+npm install https://github.com/blackcancer/StarMade-Decoder/releases/download/v2.3.0/starmade-decoder-2.3.0.tgz
+```
 
 ## Build from source
 

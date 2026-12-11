@@ -4,6 +4,10 @@ These examples use the current public package API. See the [migration contract](
 
 All examples use ESM syntax. Replace paths with files from your StarMade installation.
 
+Follow the [installation guide](../README.md#install) before running these
+examples. If you installed from GitHub Packages, use
+`@blackcancer/starmade-decoder` in the imports.
+
 The [packaged compatibility example](../examples/compatibility.ts) runs against
 the installed SDK in CI. See [developer workflows](DEVELOPER_WORKFLOWS.md) for
 typed opening, patch previews and CLI usage.

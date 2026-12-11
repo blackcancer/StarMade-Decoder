@@ -41,22 +41,35 @@ With this SDK you can:
 
 ## 2. Installation
 
-```bash
-git clone <repository>
-cd StarMade-Decoder
-npm install
-npm run build      # compile TypeScript → dist/
-npm run docs:check # verify source-level JSDoc/fileoverview coverage
-npm test           # run the test suite
+Install the SDK from your project directory with **Node.js 20.19.0 or newer**.
+The [README installation guide](../README.md#install) covers both registries
+and the release archive.
+
+For the [public npm package](https://www.npmjs.com/package/starmade-decoder/v/2.3.0):
+
+```sh
+npm install starmade-decoder@2.3.0
 ```
 
-**Node.js 20.19.0 or newer is required.**
+For the [GitHub Packages distribution](https://github.com/blackcancer/StarMade-Decoder/pkgs/npm/starmade-decoder),
+sign in with your GitHub username and use a classic personal access token
+with `read:packages` as the password:
+
+```sh
+npm login --scope=@blackcancer --registry=https://npm.pkg.github.com --auth-type=legacy
+npm install @blackcancer/starmade-decoder@2.3.0
+```
 
 Use from TypeScript or JavaScript with ESM imports:
 
 ```ts
 import { readFrom, writeTo, Ship, FactionManager } from 'starmade-decoder';
 ```
+
+For the GitHub Packages distribution, use `@blackcancer/starmade-decoder` in
+the import. Use `.mjs` or set `"type": "module"` in your project's `package.json`.
+
+To contribute to the SDK, follow [Build from source](../README.md#build-from-source).
 
 > Direct Tag and entity readers use the legacy global registry by default.
 > Call `registerAllFactories()` before reading files with SERIALIZABLE payloads,
