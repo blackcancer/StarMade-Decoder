@@ -33,6 +33,10 @@ describe('CompactSmd3Document', () => {
     assert.equal(doc.segment(cell).blockCount, 1);
     words[0] = old;
     const edited = doc.toBuffer();
+    const detached = doc.toBuffer();
+    assert.deepEqual(detached, edited);
+    detached.fill(0);
+    assert.deepEqual(doc.toBuffer(), edited);
     assert.deepEqual(edited.subarray(HEADER_SIZE + SEGMENT_SECTOR), original.subarray(HEADER_SIZE + SEGMENT_SECTOR));
     assert.equal(parseSmd3(edited).segments[0].blocks[0].type, 21);
     doc.replaceWords(cell, new Uint32Array(BLOCK_COUNT));

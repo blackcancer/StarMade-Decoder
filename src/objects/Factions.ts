@@ -24,12 +24,16 @@ interface Origin { bytes: Buffer; fields: Map<number, Buffer>; }
 type Fields = Map<number, Tag>;
 /** Private immutable wire snapshots. */
 const origins = new WeakMap<object, Origin>();
+/** Models whose immutable fields still describe their original wire snapshot. */
+const pristineModels = new WeakSet<object>();
 /** Per-model tree limits exclude budgets already charged while reading an external file. */
 const limits = new WeakMap<object, TagReadOptions>();
 /** Original wrapped faction entries, keyed by their actual inner faction identity. */
 const wrappers = new WeakMap<FactionManager, Map<number, Tag>>();
 /** File envelopes survive manager updates. */
 const documents = new WeakMap<FactionManager, TagDocument>();
+/** Validated output snapshots for immutable manager revisions. */
+const encodedManagers = new WeakMap<FactionManager, Buffer>();
 
 /** Copies local limits; internal snapshots never debit shared external-file counters. */
 function localOptions(options: TagReadOptions): TagReadOptions {
@@ -50,6 +54,14 @@ function copyTag(tag: Tag, opts: TagReadOptions): Tag { return restore(writeTo(t
 /** Captures original bytes and baseline field values. */
 function remember(model: object, tag: Tag, fields: Fields): void {
   origins.set(model, { bytes: writeTo(tag, options(model)), fields: new Map([...fields].map(([index, value]) => [index, writeTo(value, options(model))])) });
+  pristineModels.add(model);
+}
+/** A freshly parsed revision already has a validated representation of all of its fields. */
+function pristineSource(model: object): Tag | undefined {
+  if (!pristineModels.has(model)) return undefined;
+  const root = source(model)!;
+  root.size = 0n; // Match the root rebuilt by render(), retaining child diagnostics.
+  return root;
 }
 /** Restores a detached source tree. */
 function source(model: object): Tag | undefined { const saved = origins.get(model); return saved && restore(saved.bytes, options(model)); }
@@ -133,7 +145,7 @@ export class FactionMember implements FactionMemberFields {
   private fields(): Fields { return new Map([[0, Tags.string(null, this.playerUID)], [1, Tags.byte(null, this.role)]]); }
   /** Serializes without resetting retained activity or last-seen fields. */
   toTag(): Tag {
-    return render(this, this.fields(), Tags.struct(null, [Tags.string(null, ''), Tags.byte(null, 0),
+    return pristineSource(this) ?? render(this, this.fields(), Tags.struct(null, [Tags.string(null, ''), Tags.byte(null, 0),
       Tags.long(null, 0n), Tags.vector3i(null, 0, 0, 0), Tags.long(null, 0n)]));
   }
 }
@@ -168,7 +180,7 @@ export class FactionRelation implements FactionRelationFields {
   /** Current relation fields with their actual storage widths. */
   private fields(): Fields { return new Map([[0, Tags.int(null, this.factionA)], [1, Tags.int(null, this.factionB)], [2, Tags.byte(null, this.relation)]]); }
   /** Writes only explicit relation changes. */
-  toTag(): Tag { return render(this, this.fields(), Tags.struct(null, [Tags.int(null, this.factionA), Tags.int(null, this.factionB), Tags.byte(null, this.relation)])); }
+  toTag(): Tag { return pristineSource(this) ?? render(this, this.fields(), Tags.struct(null, [Tags.int(null, this.factionA), Tags.int(null, this.factionB), Tags.byte(null, this.relation)])); }
 }
 
 /** Named faction creation/edit fields; role permissions must always be supplied explicitly. */
@@ -241,6 +253,8 @@ export class Faction implements FactionFields {
   }
   /** Serializes edits with real defaults only when newly introduced optional fields need them. */
   toTag(): Tag {
+    const pristine = pristineSource(this);
+    if (pristine) return pristine;
     const initial = Tags.struct('f0', [Tags.string(null, ''), Tags.string(null, ''), Tags.string(null, ''), Tags.long(null, 0n),
       Tags.struct('mem', []), Tags.byte(null, 0), this.roles, Tags.string('home', ''), Tags.string('pw', ''), Tags.int('id', this.id),
       Tags.byte('fn', 0), Tags.byte('en', 0), Tags.vector3i(null, 0, 0, 0), Tags.byte('aw', 0), Tags.struct('mem', []), Tags.int(null, 0),
@@ -374,13 +388,24 @@ export class FactionManager {
   }
   /** Builds a current archive or retains the entire historical/opaque source tree. */
   toTag(): Tag {
+    const pristine = pristineSource(this);
+    if (pristine) return pristine;
     const before = source(this);
     return render(this, this.fields(before), Tags.struct('factions-v2', [Tags.byte(null, this.version), Tags.struct(null, []), Tags.struct(null, []),
       Tags.struct(null, []), Tags.struct(null, []), Tags.struct('NStruct', []), Tags.struct(null, []), Tags.struct(null, []),
       Tags.long(null, this.lastUpdate), Tags.struct(null, []), Tags.int(null, 0)]), before);
   }
   /** Returns detached file bytes, preserving compression/version/trailing data exactly when unchanged. */
-  toBuffer(): Buffer { const document = documents.get(this); return document ? document.toBuffer(this.toTag()) : writeTo(this.toTag(), options(this)); }
+  toBuffer(): Buffer {
+    let bytes = encodedManagers.get(this);
+    if (!bytes) {
+      const document = documents.get(this);
+      const root = this.toTag();
+      bytes = document ? document.toBuffer(root) : writeTo(root, options(this));
+      encodedManagers.set(this, bytes);
+    }
+    return Buffer.from(bytes);
+  }
   /** Reads within caller-selected limits and charges each shared external-file budget once. */
   static fromBuffer(data: Buffer | Uint8Array, opts: TagReadOptions = {}): FactionManager {
     const document = readTagDocument(data, opts), local = { ...localOptions(opts) };

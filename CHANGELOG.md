@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.2.2 — 2026-12-11
+
+- Reuse validated immutable faction outputs and source Tags without changing their serialized representation.
+- Accelerate portable SMD3 decoding and repeated compact saves while keeping the same region bytes, including unchanged sectors.
+- Compare performance with 2.2.1 using byte-for-byte checks for edited files and the existing SMC1 wire format.
+
 ## 2.2.1 — 2026-12-11
 
 - Require `fast-xml-parser` 5.12.1 or later in the 5.x series to address the two XML denial-of-service advisories reported by the production dependency audit.

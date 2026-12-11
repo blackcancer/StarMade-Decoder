@@ -241,13 +241,19 @@ function parseSegmentWords(b: Buffer, normals: IcoSideNormals | undefined, legac
       }
       if (inflated.length !== expected) throw new DecodeError('E_FORMAT', `Expected ${expected} inflated segment bytes, got ${inflated.length}`);
     }
-    if (nativeWords && os.endianness() === 'LE') {
+    if (width === 4 && !legacyBE && os.endianness() === 'LE') {
       inflated.copy(Buffer.from(words.buffer));
       for (let index = 0; index < BLOCK_COUNT; index++) blockCount += Number((words[index] & 0x1fff) !== 0);
-    } else {
+    } else if (width === 4) {
       for (let i = 0; i < BLOCK_COUNT; i++) {
-        const word = width === 4 ? (legacyBE ? inflated.readUInt32BE(i * 4) : inflated.readUInt32LE(i * 4)) :
-          canonicalWord(inflated.readUIntLE(i * 3, 3), version);
+        const word = legacyBE ? inflated.readUInt32BE(i * 4) : inflated.readUInt32LE(i * 4);
+        words[i] = word;
+        blockCount += Number((word & 0x1fff) !== 0);
+      }
+    } else {
+      for (let i = 0, offset = 0; i < BLOCK_COUNT; i++, offset += 3) {
+        const serialized = inflated[offset] | (inflated[offset + 1] << 8) | (inflated[offset + 2] << 16);
+        const word = canonicalWord(serialized, version);
         words[i] = word;
         blockCount += Number((word & 0x1fff) !== 0);
       }

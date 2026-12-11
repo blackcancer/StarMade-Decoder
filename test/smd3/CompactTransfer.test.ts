@@ -17,6 +17,16 @@ async function* source(list: Buffer[]) { yield* list; }
 describe('CompactTransfer', () => {
   it('round-trips exact bytes from arbitrary typed-array offsets', () => {
     const encoded = encodeCompactBatch(frames);
+    const raw = Buffer.concat(frames.flatMap(frame => {
+      const length = Buffer.alloc(4);
+      length.writeUInt32LE(frame.length);
+      return [length, frame];
+    }));
+    // Retain the codec settings and the exact existing SMC1 wire representation.
+    const compressed = gzipSync(raw, { level: 1 });
+    const header = wire(frames.length, raw).subarray(0, 13);
+    header.writeUInt32LE(compressed.length, 9);
+    assert.deepEqual(encoded, Buffer.concat([header, compressed]));
     const padded = Buffer.concat([Buffer.alloc(7), encoded, Buffer.alloc(2)]);
     assert.deepEqual(decodeCompactBatch(padded.subarray(7, -2)), frames);
     assert.ok(encoded.length < 1500);

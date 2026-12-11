@@ -52,8 +52,14 @@ export function decodeLz4Block(input: Buffer, expectedSize: number): Buffer {
     if (offset === 0 || offset > op) throw new DecodeError('E_FORMAT', 'Invalid LZ4 match offset');
     const matchLength = length(token & 15) + 4;
     if (op + matchLength > expectedSize) throw new DecodeError('E_FORMAT', 'LZ4 match exceeds output bounds');
-    // Forward copying is essential for overlapping LZ4 matches.
-    for (let j = 0; j < matchLength; j++) out[op + j] = out[op + j - offset];
+    // Seed from the produced prefix, then double the available pattern on overlaps.
+    const seed = Math.min(offset, matchLength);
+    out.copy(out, op, op - offset, op - offset + seed);
+    for (let copied = seed; copied < matchLength;) {
+      const count = Math.min(copied, matchLength - copied);
+      out.copy(out, op + copied, op, op + count);
+      copied += count;
+    }
     op += matchLength;
   }
   throw new DecodeError('E_TRUNCATED', 'Missing final LZ4 literal sequence');

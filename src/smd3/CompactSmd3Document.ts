@@ -38,6 +38,7 @@ export class CompactSmd3Document {
   private readonly batchSize: number;
   private readonly maxBytes: number;
   private readonly codec?: Smd3Lz4Codec;
+  private encodedRevision?: Buffer;
 
   /** Strictly decodes a bounded region, using native batches for ordinary v7 LZ4 records when selected. */
   constructor(input: Uint8Array, options: CompactSmd3Options = {}) {
@@ -105,12 +106,15 @@ export class CompactSmd3Document {
   replaceWords(slot: number, words: Uint32Array): void {
     const { segment } = this.requireSlot(slot);
     if (!(words instanceof Uint32Array) || words.length !== BLOCK_COUNT) throw new DecodeError('E_RANGE', 'Expected 32768 block words');
+    this.encodedRevision = undefined;
     if (words.every((word, index) => word === segment.words[index])) this.edits.delete(slot);
     else this.edits.set(slot, littleEndian(words));
   }
 
   /** Publishes only changed records, using v7 LZ4 and retaining every untouched byte. */
   toBuffer(): Buffer {
+    if (!this.edits.size) return Buffer.from(this.original);
+    if (this.encodedRevision) return Buffer.from(this.encodedRevision);
     let length = this.original.length;
     const updates: { info: RecordInfo; record: Buffer }[] = [];
     for (const batch of batches([...this.edits], this.batchSize)) {
@@ -141,6 +145,11 @@ export class CompactSmd3Document {
     for (const { info, record } of updates) {
       output.writeUInt16BE(record.length, 6 + info.slot * 4);
       record.copy(output, info.offset);
+    }
+    if (!this.codec) {
+      // Only the built-in encoder is guaranteed deterministic across calls.
+      this.encodedRevision = output;
+      return Buffer.from(output);
     }
     return output;
   }
