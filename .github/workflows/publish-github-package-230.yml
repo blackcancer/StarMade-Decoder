@@ -1,0 +1,105 @@
+name: Publish StarMade-Decoder 2.3.0 to GitHub Packages
+
+on:
+  push:
+    branches: [publish/github-packages-2.3.0]
+    paths: [.github/workflows/publish-github-package-230.yml]
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Fetch and scope the verified release archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --location \
+            https://github.com/blackcancer/StarMade-Decoder/releases/download/v2.3.0/starmade-decoder-2.3.0.tgz \
+            --output decoder-public.tgz
+          printf '%s  %s\n' 7a00438ec61037e4731c297242ded1226d92e10b83dea1be89b15067907a71bc decoder-public.tgz | sha256sum --check
+          mkdir decoder-scoped
+          tar -xzf decoder-public.tgz --strip-components=1 -C decoder-scoped
+          cd decoder-scoped
+          node <<'JS'
+          const assert = require('node:assert/strict');
+          const fs = require('node:fs');
+          const manifest = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+          assert.equal(manifest.name, 'starmade-decoder');
+          assert.equal(manifest.version, '2.3.0');
+          manifest.name = '@blackcancer/starmade-decoder';
+          manifest.repository = {type: 'git', url: 'https://github.com/blackcancer/StarMade-Decoder.git'};
+          manifest.publishConfig = {registry: 'https://npm.pkg.github.com'};
+          fs.writeFileSync('package.json', JSON.stringify(manifest, null, 2) + '\n');
+
+          const example = 'examples/compatibility.ts';
+          const source = fs.readFileSync(example, 'utf8');
+          assert.ok(source.includes("from 'starmade-decoder'"));
+          fs.writeFileSync(example, source.replace("from 'starmade-decoder'", "from '@blackcancer/starmade-decoder'"));
+          JS
+          npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP" --json > "$RUNNER_TEMP/decoder-pack.json"
+          python3 - "$RUNNER_TEMP" <<'PY'
+          import hashlib
+          import json
+          import pathlib
+          import sys
+          import tarfile
+
+          root = pathlib.Path(sys.argv[1])
+          manifest, = json.loads((root / 'decoder-pack.json').read_text())
+          assert manifest['id'] == '@blackcancer/starmade-decoder@2.3.0'
+
+          def files(path):
+              with tarfile.open(path) as archive:
+                  return {
+                      entry.name: hashlib.sha256(archive.extractfile(entry).read()).hexdigest()
+                      for entry in archive if entry.isfile()
+                  }
+
+          original = files(root / 'decoder-public.tgz')
+          scoped = files(root / manifest['filename'])
+          assert original.keys() == scoped.keys()
+          assert {name for name in original if original[name] != scoped[name]} == {
+              'package/package.json', 'package/examples/compatibility.ts'
+          }
+          PY
+      - name: Test installation of the scoped SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/decoder-consumer"
+          cd "$RUNNER_TEMP/decoder-consumer"
+          printf '%s\n' '{"name":"decoder-scoped-smoke","private":true}' > package.json
+          npm install --ignore-scripts --no-audit --no-fund "$RUNNER_TEMP/blackcancer-starmade-decoder-2.3.0.tgz"
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {openDocument} from '@blackcancer/starmade-decoder';
+
+          const config = openDocument(Buffer.from('SECTOR_SIZE = 6000\n'), {format: 'server-config'});
+          assert.equal(config.document.getNumber('SECTOR_SIZE'), 6000);
+          JS
+          node node_modules/@blackcancer/starmade-decoder/bin/starmade-decoder.js --help
+      - name: Publish to GitHub Packages
+        shell: bash
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          printf '%s\n' '//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}' > decoder-publish.npmrc
+          npm publish ./blackcancer-starmade-decoder-2.3.0.tgz --userconfig decoder-publish.npmrc \
+            --registry https://npm.pkg.github.com --access public --ignore-scripts
+      - name: Verify the registry version
+        shell: bash
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          npm view @blackcancer/starmade-decoder@2.3.0 version --userconfig decoder-publish.npmrc \
+            --registry https://npm.pkg.github.com --prefer-online
