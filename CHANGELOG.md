@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.5.0 — 2026-12-12
+
+- Stream blueprint folders, `.sment` archives and standalone SMD3 regions with `streamGeometry()`. Preserve entity metadata, docking paths and canonical block words in transferable `Uint32Array` buffers.
+- Schedule bounded parallel decoding with `GeometryPool`. Use `GeometrySelection` to filter and reprioritize work, report progress and cancel loads.
+- Reuse decoded segments with `SegmentCache`, independent RAM and disk limits, content-based invalidation and integrity checks.
+- Synchronize complete revisions with `captureGeometry()`, `diffGeometry()` and `applyGeometry()`. Send sparse edits or whole grids and fall back to a full snapshot on revision mismatch.
+- Keep the original streaming APIs and their ordering. RAM caching reduced warm load times by 14.6% on Isanth and 24.4% on Trade Outpost. The original streams delivered the first segment sooner. See the [integration guide and measurements](docs/geometry.md).
+
 ## 2.4.0 — 2026-12-12
 
 - Batch inventory and catalogue edits in iteration order. Reuse immutable revision digests and XML fragments while retaining file conflict checks.

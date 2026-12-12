@@ -1342,6 +1342,8 @@ const resources = current.resourcesToBytes(); // 16 bytes
 
 ## Blueprint and segment API
 
+For the opt-in `streamGeometry`, `GeometryPool`, `GeometrySelection`, `SegmentCache`, `captureGeometry`, `diffGeometry` and `applyGeometry` APIs, see the [geometry contract and measurements](geometry.md).
+
 ### Demand-driven blueprint streams
 
 `streamSmd3(pathOrBytesOrRangeSource, options?)` returns an

@@ -161,3 +161,7 @@ export { validateBlueprintReferences } from './BlueprintValidation.js';
 export type { BlueprintReferenceIssue } from './BlueprintValidation.js';
 export { planBlockIdRemap } from './BlockRemapping.js';
 export type { BlockIdTable, BlockIdResolution } from './BlockRemapping.js';
+export { GeometryPool } from './GeometryPool.js';
+export { SegmentCache, type SegmentCacheOptions } from './SegmentCache.js';
+export * from './GeometryStream.js';
+export * from './GeometryRevision.js';

@@ -59,6 +59,7 @@ import { DocumentPool, Tags, writeTo, readFrom, BlockConfig, BlockDefinition, Bl
   BlueprintTemplate, parseSmtpl, writeSmtpl, FleetCommandObject, StarSystem, TradePricesObject,
   ServerConfig, SERVER_CONFIG_SCHEMA, SERVER_CONFIG_SCHEMA_SOURCE, ChatLogReader, parseChatLogLine,
   Smd3Document, readBlueprintDocument, readBlueprintFolderDocument, writeSment, writeBlueprintFolder,
+  GeometryPool, streamGeometry, captureGeometry, diffGeometry, applyGeometry,
   streamSmd3, streamBlueprintFolder, streamSment } from 'starmade-decoder';
 registerAllFactories();
 assert.equal(Object.keys(SERVER_CONFIG_SCHEMA).length, 210);
@@ -156,6 +157,16 @@ const folderEvents = [];
 for await (const event of streamBlueprintFolder('Consumer-folder')) folderEvents.push(event);
 assert.equal(folderEvents[0].kind, 'entity');
 assert.equal(folderEvents.at(-1).status, 'complete');
+const geometryPool = new GeometryPool(2);
+try {
+  const snapshot = await captureGeometry('sample',streamGeometry('Consumer-folder',{pool:geometryPool}));
+  const repeat = await captureGeometry('sample',streamGeometry('Consumer-folder',{pool:geometryPool}));
+  assert.deepEqual([...snapshot.segments.values()],folderEvents.filter(event=>event.kind==='segment'));
+  const delta = diffGeometry(snapshot,repeat);
+  assert.equal(delta.kind,'delta');
+  assert.deepEqual(delta.patches,[]);
+  assert.deepEqual(applyGeometry(snapshot,delta),repeat);
+} finally { await geometryPool.close(); }
 const model = folder.model(catalogue), node = model.nodes()[0];
 node.blocks.set({x: -257, y: 0, z: 0}, BlockState.create(9));
 assert.equal(node.blocks.blockCount, 2);
@@ -206,12 +217,23 @@ console.log('Isolated production consumer exercised V2 auxiliary/domain classes 
     SERVER_CONFIG_SCHEMA, SERVER_CONFIG_SCHEMA_SOURCE,
     type ConfigEntryMeta, type ConfigValueKind, type ConfigCategory,
     streamSmd3, streamBlueprintFolder, streamSment,
+    GeometryPool, GeometrySelection, SegmentCache, streamGeometry, captureGeometry, diffGeometry, applyGeometry,
+    type GeometryOptions, type GeometryRevision, type GeometryUpdate,
     type BlueprintStreamEvent, type Smd3StreamSegment } from 'starmade-decoder';
 const serverMeta: ConfigEntryMeta = SERVER_CONFIG_SCHEMA.SECTOR_SIZE;
 const serverKind: ConfigValueKind = serverMeta.kind;
 const serverCategory: ConfigCategory = serverMeta.category;
 void serverKind; void serverCategory; void SERVER_CONFIG_SCHEMA_SOURCE;
 const options: Smd3ParseOptions = { mode: 'strict' };
+async function compare(base: GeometryRevision, source: string): Promise<GeometryRevision | null> {
+  const options: GeometryOptions = {pool:new GeometryPool(2),selection:new GeometrySelection(t=>t.origin?.x ?? 0),
+    cache:new SegmentCache({directory:'cache',memoryBytes:0,diskBytes:1048576})};
+  try {
+    const next = await captureGeometry('sample',streamGeometry(source,options));
+    const delta: GeometryUpdate = diffGeometry(base,next);
+    return applyGeometry(base,delta);
+  } finally { await options.pool!.close(); }
+}
 const streamEvent: BlueprintStreamEvent | undefined = undefined;
 const compactSegment: Smd3StreamSegment | undefined = undefined;
 void streamEvent; void compactSegment;

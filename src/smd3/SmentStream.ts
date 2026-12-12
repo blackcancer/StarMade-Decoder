@@ -12,6 +12,7 @@ import { parseSmbpl } from './SmbplParser.js';
 import { parseSmbmm } from './SmbmmParser.js';
 import { streamDiagnostic, streamSmd3 } from './Smd3Stream.js';
 import { BLOCK_COUNT } from './Smd3Parser.js';
+import { geometryContext } from './BlueprintStream.js';
 import type { BlueprintStreamEvent, BlueprintStreamOptions } from './BlueprintStream.js';
 import { ZipStreamIndex } from './ZipStreamIndex.js';
 import type { ZipStreamEntry } from './ZipStreamIndex.js';
@@ -62,7 +63,7 @@ export async function* streamSment(filename: string,
   let zip: ZipStreamIndex | undefined, entities = 0, segments = 0;
   try {
     const maxEntryBytes = options.maxEntryBytes ?? 32 * 1024 * 1024;
-    const context = new BlueprintReadContext({ ...options, maxEntryBytes });
+    const context = options[geometryContext] ?? new BlueprintReadContext({ ...options, maxEntryBytes });
     const maxMetadata = boundedInteger(options.maxMetadataBytes ?? 8 * 1024 * 1024,
       'maxMetadataBytes', 64 * 1024 * 1024);
     const maxBuffered = boundedInteger(options.maxBufferedEntryBytes ?? 4 * 1024 * 1024,

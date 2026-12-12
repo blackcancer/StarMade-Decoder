@@ -49,7 +49,7 @@ export function streamDiagnostic(error: unknown, location?: string): DecodeDiagn
 }
 
 /** Reads a full range or throws; never returns a truncated record. */
-async function readExact(handle: fs.promises.FileHandle, offset: number, length: number): Promise<Buffer> {
+export async function readExact(handle: fs.promises.FileHandle, offset: number, length: number): Promise<Buffer> {
   const bytes = Buffer.alloc(length);
   for (let done = 0; done < length;) {
     const { bytesRead } = await handle.read(bytes, done, length - done, offset + done);

@@ -1,5 +1,7 @@
 # StarMade-3D streaming contract
 
+The [geometry integration report](geometry.md) covers the new metadata-first scheduler and differential delivery. The original APIs below keep their ordering.
+
 `streamSmd3(source, options?)`, `streamBlueprintFolder(path, options?)` and
 `streamSment(path, options?)` are public `AsyncIterable` generators. They leave
 the existing eager parsers and lossless editing documents available. Supply a

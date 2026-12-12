@@ -45,10 +45,10 @@ Install the SDK from your project directory with **Node.js 20.19.0 or newer**.
 The [README installation guide](../README.md#install) covers both registries
 and the release archive.
 
-For the [public npm package](https://www.npmjs.com/package/starmade-decoder/v/2.4.0):
+For the [public npm package](https://www.npmjs.com/package/starmade-decoder/v/2.5.0):
 
 ```sh
-npm install starmade-decoder@2.4.0
+npm install starmade-decoder@2.5.0
 ```
 
 For the [GitHub Packages distribution](https://github.com/blackcancer/StarMade-Decoder/pkgs/npm/starmade-decoder),
@@ -57,7 +57,7 @@ with `read:packages` as the password:
 
 ```sh
 npm login --scope=@blackcancer --registry=https://npm.pkg.github.com --auth-type=legacy
-npm install @blackcancer/starmade-decoder@2.4.0
+npm install @blackcancer/starmade-decoder@2.5.0
 ```
 
 Use from TypeScript or JavaScript with ESM imports:

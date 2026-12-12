@@ -1,5 +1,15 @@
 # Exact line and branch coverage
 
+## Local qualification of 2.5.0
+
+On 12 December 2026 with Node 20.20.2 and `STARMADE_TEST_DIR=/srv/StarMade`,
+`npm run coverage:check` passed **1,682 tests** with zero pending tests.
+All 148 production files reached 100% lines (32,400/32,400) and branches
+(10,692/10,692), with no skipped counters. Function coverage was 2,538/2,545
+(99.72%). The isolated package test starts real geometry workers and applies a
+revision delta. See [geometry qualification](geometry.md) for the comparison
+with 2.4.0.
+
 ## Local qualification of 2.4.0
 
 On 12 December 2026 with Node 20.20.2 and `STARMADE_TEST_DIR=/srv/StarMade`,

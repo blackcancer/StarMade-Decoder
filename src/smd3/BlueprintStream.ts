@@ -17,8 +17,12 @@ import { streamDiagnostic, streamSmd3 } from './Smd3Stream.js';
 import type { Smd3StreamOptions, Smd3StreamSegment, StreamEnd } from './Smd3Stream.js';
 import { BLOCK_COUNT } from './Smd3Parser.js';
 
+/** Internal shared budget for manifest-driven geometry. */
+export const geometryContext = Symbol();
+
 /** Resource limits and cancellation for folder or archive streaming. */
 export interface BlueprintStreamOptions extends BlueprintParseOptions {
+  [geometryContext]?: BlueprintReadContext;
   signal?: AbortSignal;
   /** Per-region SMD3 decoding and slot limits. */
   segmentOptions?: Smd3StreamOptions;
@@ -137,7 +141,7 @@ export async function* streamBlueprintFolder(folderPath: string,
   const diagnostics: DecodeDiagnostic[] = [];
   let entities = 0, segments = 0;
   try {
-    const context = new BlueprintReadContext(options);
+    const context = options[geometryContext] ?? new BlueprintReadContext(options);
     const maxMetadata = boundedInteger(options.maxMetadataBytes ?? 8 * 1024 * 1024,
       'maxMetadataBytes', 64 * 1024 * 1024);
     const root = path.resolve(folderPath);

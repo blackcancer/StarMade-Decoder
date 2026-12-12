@@ -170,11 +170,12 @@ function parseSegmentWords(b: Buffer, normals: IcoSideNormals | undefined, legac
   const lastChanged = b.readBigInt64BE(1);
   const x = b.readInt32BE(9), y = b.readInt32BE(13), z = b.readInt32BE(17);
   const dataByte = b[21];
-  const words = new Uint32Array(BLOCK_COUNT);
+  let words: Uint32Array;
   let blockCount = 0;
   if (dataByte === DATA_EMPTY) {
-    // Zero-initialized words already represent empty blocks.
+    words = new Uint32Array(BLOCK_COUNT);
   } else if (dataByte === DATA_SINGLE || dataByte === DATA_SINGLE_SIDE_EDGE) {
+    words = new Uint32Array(BLOCK_COUNT);
     need(26);
     if (version < 6) throw new DecodeError('E_UNSUPPORTED', 'Pre-v6 optimized segments require game migration context');
     if (dataByte === DATA_SINGLE_SIDE_EDGE && !normals) {
@@ -198,6 +199,7 @@ function parseSegmentWords(b: Buffer, normals: IcoSideNormals | undefined, legac
       }
     }
   } else if (dataByte === DATA_BITMAP) {
+    words = new Uint32Array(BLOCK_COUNT);
     need(30);
     if (version < 6) throw new DecodeError('E_UNSUPPORTED', 'Pre-v6 optimized segments require game migration context');
     const shift = b.readInt32BE(22), count = b.readInt32BE(26);
@@ -243,15 +245,21 @@ function parseSegmentWords(b: Buffer, normals: IcoSideNormals | undefined, legac
       if (inflated.length !== expected) throw new DecodeError('E_FORMAT', `Expected ${expected} inflated segment bytes, got ${inflated.length}`);
     }
     if (width === 4 && !legacyBE && os.endianness() === 'LE') {
-      inflated.copy(Buffer.from(words.buffer));
+      // LZ4 allocates a dedicated backing store. Native codecs may return pooled views.
+      if (nativeWords) {
+        words = new Uint32Array(BLOCK_COUNT);
+        inflated.copy(Buffer.from(words.buffer));
+      } else words = new Uint32Array(inflated.buffer);
       for (let index = 0; index < BLOCK_COUNT; index++) blockCount += Number((words[index] & 0x1fff) !== 0);
     } else if (width === 4) {
+      words = new Uint32Array(BLOCK_COUNT);
       for (let i = 0; i < BLOCK_COUNT; i++) {
         const word = legacyBE ? inflated.readUInt32BE(i * 4) : inflated.readUInt32LE(i * 4);
         words[i] = word;
         blockCount += Number((word & 0x1fff) !== 0);
       }
     } else {
+      words = new Uint32Array(BLOCK_COUNT);
       for (let i = 0, offset = 0; i < BLOCK_COUNT; i++, offset += 3) {
         const serialized = inflated[offset] | (inflated[offset + 1] << 8) | (inflated[offset + 2] << 16);
         const word = canonicalWord(serialized, version);
