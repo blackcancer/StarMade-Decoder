@@ -33,15 +33,45 @@ import { readFrom, writeTo, Ship, BlockRegistry } from 'starmade-decoder';
 block IDs. `filename` supplies a hint for byte inputs or overrides a path's
 format hint. See the [complete format list and examples](DEVELOPER_WORKFLOWS.md#open-documents-and-diagnose-failures).
 
+## DocumentPool
+
+Available from the 2.4.0 package root. `new DocumentPool(concurrency = 2)`
+creates workers lazily. Concurrency must be an integer from 1 through 32.
+
+- `run(task: DocumentTask): Promise<DocumentTaskResult>` accepts a trusted local
+  `path`, an optional `format` and `maxInputBytes`, and an `operation`.
+  `validate` runs the same decoder checks as `openDocument`. For cross-resource
+  diagnostics, use `validateBlueprintReferences` on an opened blueprint.
+  `roundtrip` additionally calls the selected codec's `toBuffer()`.
+- Success returns `{ ok: true, format }` with a transferred `Uint8Array` in
+  `bytes` for round trips. The codec's existing preservation rules apply.
+  A file or codec failure returns `{ ok: false, diagnostic }`.
+  No file is written. Each worker uses the built-in factories.
+- There is no waiting queue. A full pool rejects with `E_LIMIT`, a closed one
+  with `E_CONFLICT`. A worker startup failure rejects the request. Always
+  await `close()` in a `finally` block. Shutdown interrupts unfinished requests
+  with `E_IO`. Each active worker has its own heap and input budget.
+  See the [bounded example](DEVELOPER_WORKFLOWS.md#independent-files).
+
 ## Prepared edits and inspection
 
 - `documentRevision(bytes)` computes a hex SHA-256 revision. The prepared patch
   carries `expectedRevision`, `changes` and `apply(current)`.
 - `prepareInventoryPatch` takes slot replacements or removals.
   `prepareCataloguePatch` takes updates, new definitions or removals by ID.
-  Both return immutable model revisions. `prepareBlueprintPatch` takes entity-local
+  Both process edits in iteration order and retain the first before value and
+  final after value for each target. Intermediate inventory capacity checks
+  still apply. The default budget counts 10,000 operations, including repeats.
+  `inventory.withEdits(edits)` applies ordered slot changes directly without a
+  preview or revision check. Use a finite iterable for this lower-level method.
+  Both patch functions return immutable model revisions. `prepareBlueprintPatch` takes entity-local
   block edits and returns archive bytes, with changed resource paths and
   cross-reference diagnostics available before writing.
+- `Inventory.countOf` and `byType` share a lazy index that includes grouped
+  members. `FactionManager.getRelation` accepts either endpoint order.
+  `getRelationsOf` returns a detached array in file order. `SubtitleDocument.at`
+  returns overlapping cues in source order using half-open time ranges.
+  `segment.countTypesInto(map)` adds occupied type counts to a caller-owned map.
 - `publishDocumentPatch` replaces an existing byte-backed file after checking
   its revision under a cooperative writer lock. See the
   [persistence contract](DEVELOPER_WORKFLOWS.md#preview-and-publish-edits).

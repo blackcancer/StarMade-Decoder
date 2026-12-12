@@ -8,6 +8,7 @@ import { parseSbvSubtitles, writeSbvSubtitles, type SbvSubtitleCue, type SbvSubt
 export class SubtitleDocument implements SbvSubtitleFile {
   private readonly data: readonly SbvSubtitleCue[];
   private readonly starts: readonly { index: number; start: number }[];
+  readonly #maxEnd: Float64Array;
   private readonly limits: Required<FormatLimits>;
   /** Validates timestamps and serializable cue text, retaining overlaps and source ordering. */
   constructor(cues: readonly SbvSubtitleCue[], options: FormatLimits = {}) {
@@ -23,6 +24,15 @@ export class SubtitleDocument implements SbvSubtitleFile {
       return Object.freeze({ startMs: cue.startMs, endMs: cue.endMs, lines: Object.freeze(lines) });
     }));
     this.starts = this.data.map((cue, index) => ({ index, start: cue.startMs })).sort((left, right) => left.start - right.start);
+    // Balanced interval tree laid out in start order. A subtree can be skipped
+    // when it has already ended, even if an earlier cue spans the whole file.
+    this.#maxEnd = new Float64Array(cues.length);
+    const build = (lo: number, hi: number): number => {
+      if (lo === hi) return 0;
+      const mid = (lo + hi) >>> 1;
+      return this.#maxEnd[mid] = Math.max(this.data[this.starts[mid].index].endMs, build(lo, mid), build(mid + 1, hi));
+    };
+    build(0, cues.length);
     Object.freeze(this);
   }
   /** Reads bounded strict UTF-8 and preserves exact source bytes until data changes. */
@@ -36,10 +46,18 @@ export class SubtitleDocument implements SbvSubtitleFile {
   /** Looks up active cues in source order using half-open ranges [start,end). */
   at(timeMs: number): SbvSubtitleCue[] {
     boundedInteger(timeMs, 'subtitle time');
-    let low = 0, high = this.starts.length;
-    while (low < high) { const mid = (low + high) >>> 1; if (this.starts[mid].start <= timeMs) low = mid + 1; else high = mid; }
-    return this.starts.slice(0, low).filter(item => this.data[item.index].endMs > timeMs)
-      .sort((left, right) => left.index - right.index).map(item => ({ ...this.data[item.index], lines: [...this.data[item.index].lines] }));
+    const hits: number[] = [];
+    const search = (lo: number, hi: number) => {
+      if (lo === hi || this.starts[lo].start > timeMs) return;
+      const mid = (lo + hi) >>> 1;
+      if (this.#maxEnd[mid] <= timeMs) return;
+      search(lo, mid);
+      const { index, start } = this.starts[mid];
+      if (start <= timeMs && this.data[index].endMs > timeMs) hits.push(index);
+      search(mid + 1, hi);
+    };
+    search(0, this.starts.length);
+    return hits.sort((a, b) => a - b).map(index => ({ ...this.data[index], lines: [...this.data[index].lines] }));
   }
   /** Replaces a cue or appends at the current length. */
   set(index: number, cue: SbvSubtitleCue): SubtitleDocument {

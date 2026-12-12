@@ -52,7 +52,7 @@ try {
   const script = `
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { Tags, writeTo, readFrom, BlockConfig, BlockDefinition, BlockState, Segment, BlockVolume,
+import { DocumentPool, Tags, writeTo, readFrom, BlockConfig, BlockDefinition, BlockState, Segment, BlockVolume,
   SkinDocument, WorldSeedDocument, PersistentObjectDocument, SubtitleDocument, SystemNamesDocument, BlueprintModMappings,
   XmlConfigDocument, FactionManager, Catalog, TradingManager, ControlElementMapper, registerAllFactories,
   Inventory, ItemStack, describeMetaObject, ManagerContainer, parseSment, emptySegment, emptySmd3File, writeSmd3, parseSmd3,
@@ -118,6 +118,12 @@ assert.equal(blueprint.complete, true);
 const seg = emptySegment(); seg.blocks[0].type = 5;
 assert.equal(parseSmd3(writeSmd3({...emptySmd3File(),segments:[seg]})).segments[0].blockCount, 1);
 const original = fs.readFileSync('consumer.sment');
+const pool = new DocumentPool(1);
+try {
+  const result = await pool.run({ path: 'consumer.sment', operation: 'roundtrip' });
+  assert.ok(result.ok);
+  assert.deepEqual(Buffer.from(result.bytes), original);
+} finally { await pool.close(); }
 const document = readBlueprintDocument(original);
 assert.deepEqual(writeSment(document), original);
 document.root.segments.push({...emptySmd3File(),segments:[seg]});

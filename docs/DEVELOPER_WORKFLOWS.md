@@ -144,3 +144,33 @@ The packaged [compatibility example](../examples/compatibility.ts) includes
 small synthetic fixtures and executable assertions for SDK upgrades.
 `npm run test:package` compiles this example against the installed declarations,
 executes it, and exercises the packaged CLI. It needs no game installation.
+
+## Independent files
+
+Use the 2.4.0 worker pool when a long-running process has multiple independent
+files to open. For a single small file, `openDocument` avoids thread startup.
+Use trusted paths and choose a concurrency limit that fits the combined memory
+of the decoded files. Workers do not share models or caller-defined factories.
+
+```ts
+import { DocumentPool } from 'starmade-decoder';
+
+const pool = new DocumentPool(2);
+const files = ['FACTIONS.fac', 'CATALOG.cat', 'TRADING.tag'];
+try {
+  for (let i = 0; i < files.length; i += pool.concurrency) {
+    const batch = files.slice(i, i + pool.concurrency);
+    const results = await Promise.all(batch.map(path =>
+      pool.run({ path, operation: 'roundtrip', maxInputBytes: 16 * 1024 * 1024 })));
+    for (const result of results) {
+      if (result.ok) console.log(result.format, result.bytes?.byteLength);
+      else console.warn(result.diagnostic);
+    }
+  }
+} finally {
+  await pool.close();
+}
+```
+
+A batch retains its results until consumed. Use `operation: 'validate'` to
+skip serialization and output transfer when checking whether a file opens.

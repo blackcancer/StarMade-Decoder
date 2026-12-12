@@ -24,3 +24,19 @@ describe('Format models: SubtitleDocument', () => {
     assert.throws(() => SubtitleDocument.fromBuffer(Buffer.from([255]))); assert.deepEqual(doc.cues,[cue]);
   });
 });
+
+it('matches a full cue scan across irregular starts, overlaps, gaps and point cues', () => {
+  const cues = Array.from({ length: 137 }, (_, index) => {
+    const startMs = (index * 17) % 70;
+    return { startMs, endMs: startMs + index % 12, lines: [String(index)] };
+  });
+  const doc = new SubtitleDocument(cues);
+  for (let t = 0; t <= 90; t++) {
+    assert.deepEqual(doc.at(t), cues.filter(cue => cue.startMs <= t && cue.endMs > t));
+  }
+});
+
+it('keeps the interval index private in shallow projections', () => {
+  const doc = new SubtitleDocument([{ startMs: 1, endMs: 2, lines: ['Hi'] }]);
+  assert.sameMembers(Object.keys(doc), ['data', 'starts', 'limits']);
+});

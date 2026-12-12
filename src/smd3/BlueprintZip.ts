@@ -76,7 +76,7 @@ function validateExtra(extra: Buffer, name: string): void {
  * @param options - Limits for the resulting resource set.
  * @returns Detached values retaining the caller's iteration order.
  */
-function snapshotEntries(entries: ReadonlyMap<string, Buffer | null>, options: BlueprintParseOptions): Map<string, Buffer | null> {
+function snapshotEntries(entries: ReadonlyMap<string, Buffer | null>, options: BlueprintParseOptions, originals: Map<string, ZipRecord>): Map<string, Buffer | null> {
   const context = new BlueprintReadContext(options), result = new Map<string, Buffer | null>();
   validatePaths(entries.keys());
   for (const [name, value] of entries) {
@@ -85,7 +85,8 @@ function snapshotEntries(entries: ReadonlyMap<string, Buffer | null>, options: B
       throw new DecodeError('E_FORMAT', 'ZIP directories require null and files require Buffer values', { path: name });
     }
     context.chargeBytes(value === null ? 0 : value.length);
-    result.set(name, value === null ? null : Buffer.from(value));
+    const original = originals.get(name)?.value;
+    result.set(name, value === null ? null : original?.equals(value) ? original : Buffer.from(value));
   }
   return result;
 }
@@ -189,10 +190,10 @@ export class BlueprintZip {
    */
   toBuffer(entries: ReadonlyMap<string, Buffer | null>, maxOutputBytes?: number): Buffer {
     const maximum = boundedInteger(maxOutputBytes ?? this.options.maxInputBytes ?? 256 * 1024 * 1024, 'maxOutputBytes', 0xfffffffe);
-    const values = snapshotEntries(entries, this.options);
+    const originals = new Map(this.records.map(record => [record.name, record]));
+    const values = snapshotEntries(entries, this.options, originals);
     if (values.size >= 0xffff) throw new DecodeError('E_UNSUPPORTED', 'ZIP64 entry counts are not supported');
-    const unchanged = (record: ZipRecord): boolean => values.has(record.name) &&
-      (record.value === null ? values.get(record.name) === null : record.value.equals(values.get(record.name)!));
+    const unchanged = (record: ZipRecord): boolean => record.value === values.get(record.name);
     if (values.size === this.records.length && this.records.every(unchanged)) {
       if (this.original.length > maximum) throw new DecodeError('E_LIMIT', 'Blueprint ZIP output budget exceeded');
       return Buffer.from(this.original);
@@ -217,8 +218,7 @@ export class BlueprintZip {
       cursor = record.end;
     }
     append(this.original.subarray(cursor, this.directoryOffset));
-    const known = new Set(this.records.map(record => record.name));
-    for (const name of [...values.keys()].filter(name => !known.has(name)).sort()) {
+    for (const name of [...values.keys()].filter(name => !originals.has(name)).sort()) {
       appendRecord(encodeRecord(newRecord(name), values.get(name)!, maximum - length));
     }
     const directoryOffset = length;
@@ -283,7 +283,7 @@ export class BlueprintZip {
     }
     const compressed = this.original.subarray(offset + headerLength, offset + headerLength + compressedSize);
     let value: Buffer;
-    try { value = method === 0 ? Buffer.from(compressed) : inflateRawSync(compressed, { maxOutputLength: Math.max(1, size) }); }
+    try { value = method === 0 ? compressed : inflateRawSync(compressed, { maxOutputLength: Math.max(1, size) }); }
     catch (cause) { throw new DecodeError('E_FORMAT', 'Invalid or oversized ZIP payload', { path: name, cause }); }
     if (value.length !== size || crc32(value) !== checksum || (name.endsWith('/') && value.length !== 0)) {
       throw new DecodeError('E_FORMAT', 'ZIP size, CRC or directory payload mismatch', { path: name });

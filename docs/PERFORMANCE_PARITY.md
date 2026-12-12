@@ -1,5 +1,76 @@
 # Performance qualification with identical input and output
 
+## 2.4.0 compared with 2.3.0
+
+Linux x86-64, Node 20.20.2, 12 December 2026. The baseline uses commit
+`839b5c9`, which has the same production sources as tag `v2.3.0`.
+Each workload and version runs in a fresh process. Times are medians of
+seven samples after two warmups, with explicit GC before each sample.
+The wide Tag writer uses ten consecutive calls per sample and reports
+time per call. Peak resident memory is Linux `process.resourceUsage().maxRSS`
+in MiB, including Node, loaded fixtures, startup and all nine samples.
+Retained model size was not measured separately.
+The shared host was under variable load. Ratios describe these inputs.
+
+| Operation | 2.3.0 ms | 2.4.0 ms | Speedup | Peak MiB before | Peak MiB after |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Prepare and apply 100 inventory edits, 1,000 slots | 538.92 | 6.45 | 83.5× | 106.1 | 69.7 |
+| 1,000 count queries on the same inventory | 26.87 | 0.32 | 84.1× | 74.8 | 70.2 |
+| 2,000 pair and adjacency queries, 1,000 relations | 220.71 | 1.85 | 119.2× | 78.3 | 69.7 |
+| 500 lookups near the end of 10,000 SBV cues | 106.15 | 2.08 | 51.0× | 77.1 | 70.2 |
+| Write one STRUCT of 100,000 anonymous INTs | 21.34 | 11.10 | 1.92× | 121.8 | 100.9 |
+| Open FACTIONS.fac as an internal TagModelFile | 40.76 | 23.43 | 1.74× | 83.8 | 72.4 |
+| Open FACTIONS.fac as a FactionManager | 81.38 | 59.18 | 1.38× | 99.3 | 93.2 |
+| Prepare a one-cell .sment patch, eight segments | 361.69 | 213.09 | 1.70× | 183.5 | 149.5 |
+| Rewrite one ZIP entry beside 16 MiB unchanged | 7.39 | 3.62 | 2.04× | 151.7 | 134.1 |
+| Prepare and apply 100 catalogue edits, 1,516 blocks | 1,215.14 | 15.17 | 80.1× | 304.7 | 228.4 |
+| Serialize the same XML catalogue to UTF-8 | 617.28 | 49.01 | 12.59× | 255.3 | 230.0 |
+| Four sequential file round trips on both versions | 124.27 | 78.26 | 1.59× | 103.7 | 92.9 |
+| Same four files, 2.4.0 using two workers | 124.27 | 57.05 | 2.18× | 103.7 | 171.2 |
+
+### First use and trade-offs
+
+- The inventory fixture includes an opaque metadata Tag and a grouped stack.
+  The first 100-edit batch took 495.1 → 27.8 ms. The first catalogue batch
+  took 1,422.2 → 560.0 ms. Subsequent batches reuse the original revision.
+  The timed portion includes revision checks and preview generation. Output
+  serialization for parity checks runs separately.
+- The first XML export took 844.2 → 886.0 ms in this run. Subsequent exports
+  reuse fragments per live block definition. The 12.59× result applies to
+  repeated serialization. XML fragments and lazy indexes cost additional
+  retained memory while their model remains reachable.
+- Region and ZIP fixtures are synthetic and deterministic. The archive patch
+  still opens and validates the input. It renders once and checks regenerated
+  headers. Explicit segment options or custom Tag factories retain a full
+  reopen of the output. The ZIP comparison times only the rewrite on an
+  already opened archive. Both versions reuse unchanged compressed records.
+- Workers processed FACTIONS.fac, CATALOG.cat, a ship and TRADING.tag.
+  Compared with **2.4.0 sequential**, two warm workers improved throughput
+  by 1.37× and raised peak RSS by 78.3 MiB. The first batch took 649.0 ms
+  with workers and 158.1 ms sequentially. The pool is opt-in. Prefer
+  sequential opening for a single small batch or a tight memory budget.
+- The benchmark compares SHA-256 digests of the results including serialized
+  output, previews and diagnostics where applicable. Independent differential
+  checks compare 100 inventory batches (56 accepted and 44 rejected), 24
+  catalogue batches, four nested archive edits and six real save files. New
+  segment timestamps are fixed in the test so the input clock is identical.
+  A subsequent fix sorted newly added regions in parent-first order. The
+  one-cell timing above edits an existing region and predates that ordering fix.
+  Differential checks and the coverage run include the fix.
+  The archive comparison includes resource order, changes and diagnostics.
+
+### Reproduce
+
+Build the baseline in a separate checkout with its locked dependencies.
+From the 2.4.0 checkout, use an installation with the same block configuration
+for both versions. Set `ONLY=tag,model` to select individual workloads.
+
+```sh
+npm run build
+node scripts/check-sdk-parity.mjs /path/to/2.3.0/dist/index.js
+STARMADE_TEST_DIR=/srv/StarMade node scripts/benchmark-sdk.mjs /path/to/2.3.0/dist/index.js
+```
+
 ## 2.2.3 compared with 2.2.2
 
 Node 20.20.2 on Linux x86-64, pinned to one logical CPU. Timings are

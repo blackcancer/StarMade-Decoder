@@ -156,3 +156,19 @@ describe('Tag writer resource error classification',()=>{
     assert.throws(()=>writeTo(new Tag(TagType.STRUCT,null,null)),(error:unknown)=>error instanceof DecodeError&&error.code==='E_RANGE');
   });
 });
+
+it('matches Node signed scalar bytes at growth boundaries and never advances on overflow', () => {
+  const values = [-2147483648, -2147483647, -65535, -1, 0, 1, 0x7fffffff];
+  const expected = Buffer.alloc(values.length * 5);
+  const writer = new BufferWriter(0, expected.length);
+  for (const [i, value] of values.entries()) {
+    const byte = i % 2 ? -128 : 127;
+    expected.writeInt8(byte, i * 5);
+    expected.writeInt32BE(value, i * 5 + 1);
+    writer.writeInt8(byte);
+    writer.writeInt32BE(value);
+  }
+  assert.throws(() => writer.writeInt8(-1), /limit/);
+  assert.throws(() => writer.writeInt32BE(0), /limit/);
+  assert.deepEqual(writer.toBuffer(), expected);
+});

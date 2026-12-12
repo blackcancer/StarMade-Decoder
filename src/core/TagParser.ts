@@ -141,6 +141,9 @@ function parseRoot(data: Buffer | Uint8Array, options: TagReadOptions) {
   return { root, compressed, version, trailing: buf.subarray(reader.offset) };
 }
 
+/** Internal snapshot for a newly opened, unexposed TagDocument. */
+export const initialTagSnapshot = Symbol('initialTagSnapshot');
+
 /**
  * A save-file envelope that preserves legacy trailing data and original bytes.
  * Unchanged documents are returned byte-for-byte, including GZIP headers. Edits
@@ -172,6 +175,11 @@ export class TagDocument {
     this.canonical = writePayloadBytes(parsed.root, options, parsed.compressed);
   }
 
+  /** Copies the already validated initial canonical root and its exact file envelope. */
+  [initialTagSnapshot]() {
+    return { bytes: Buffer.concat([Buffer.alloc(2), this.canonical]), encoded: Buffer.from(this.original) };
+  }
+
   /** @returns A defensive copy of the bytes following the root Tag. */
   get trailingData(): Buffer { return Buffer.from(this.trailing); }
 
@@ -187,11 +195,10 @@ export class TagDocument {
     const maxOutput = this.options.maxInflatedBytes ?? 256 * 1024 * 1024;
     const size = payload.length + this.trailing.length + (this.compressed ? 0 : 2);
     if (size > maxOutput) throw new DecodeError('E_LIMIT', 'Tag document output byte budget exceeded');
-    const body = Buffer.concat([payload, this.trailing]);
-    if (this.compressed) return gzipSync(body);
+    if (this.compressed) return gzipSync(Buffer.concat([payload, this.trailing]));
     const version = Buffer.alloc(2);
     version.writeInt16BE(this.version!, 0);
-    return Buffer.concat([version, body]);
+    return Buffer.concat([version, payload, this.trailing]);
   }
 }
 
@@ -367,7 +374,8 @@ export function writeTo(tag: Tag, options: TagReadOptions = {}): Buffer {
   validateWritableTree(tag, tagBudget(options));
   const maximum = boundedInteger(options.maxInflatedBytes ?? 256 * 1024 * 1024, 'maxInflatedBytes');
   if (maximum < 3) throw new DecodeError('E_LIMIT', 'Tag output budget is too small');
-  const writer = new BufferWriter(Math.min(4096, maximum), maximum);
+  const capacity = tag.type === TagType.STRUCT || tag.type === TagType.LIST ? 4096 : 64;
+  const writer = new BufferWriter(Math.min(capacity, maximum), maximum);
   writer.writeInt16BE(0); // version (Java default = 0)
   writeBoundedTag(writer, tag);
   return writer.toBuffer();
@@ -408,20 +416,17 @@ function writeBoundedTag(writer: BufferWriter, tag: Tag): void {
  */
 function validateWritableTree(root: Tag, budget: TagBudget): void {
   const ancestors = new Set<Tag>();
-  const stack: { tag: Tag; depth: number; exit: boolean }[] = [{ tag: root, depth: 0, exit: false }];
-  while (stack.length) {
-    const frame = stack.pop()!;
-    const tag = frame.tag;
-    if (frame.exit) { ancestors.delete(tag); continue; }
-    if (frame.depth > budget.maxDepth || --budget.nodesLeft < 0) throw new DecodeError('E_LIMIT', 'Tag write traversal budget exceeded');
+  // Depth is capped at 256. Keep a single active path even for million-element lists.
+  function visit(tag: Tag, depth: number): void {
+    if (depth > budget.maxDepth || --budget.nodesLeft < 0) throw new DecodeError('E_LIMIT', 'Tag write traversal budget exceeded');
     if (!(tag instanceof Tag) || !Number.isInteger(tag.type) || tag.type < 0 || tag.type >= TAG_TYPE_COUNT) throw new DecodeError('E_FORMAT', 'Invalid Tag type');
+    if (tag.type !== TagType.STRUCT && tag.type !== TagType.LIST) return;
     if (ancestors.has(tag)) throw new DecodeError('E_FORMAT', 'Cyclic Tag tree');
-    if (tag.type !== TagType.STRUCT && tag.type !== TagType.LIST) continue;
     const items = tag.value;
     if (!Array.isArray(items)) throw new DecodeError('E_RANGE', 'Invalid Tag collection');
     if (items.length > budget.maxListLength) throw new DecodeError('E_LIMIT', 'Tag collection length budget exceeded');
     if (tag.type === TagType.STRUCT) {
-      if (!items.length || items[items.length - 1].type !== TagType.FINISH || items.slice(0, -1).some(t => t.type === TagType.FINISH)) {
+      if (!items.length || items[items.length - 1].type !== TagType.FINISH || items.findIndex(t => t.type === TagType.FINISH) !== items.length - 1) {
         throw new DecodeError('E_FORMAT', 'STRUCT requires exactly one final FINISH tag');
       }
     } else {
@@ -432,9 +437,10 @@ function validateWritableTree(root: Tag, budget: TagBudget): void {
     }
     if (items.length > budget.nodesLeft) throw new DecodeError('E_LIMIT', 'Tag write node budget exceeded');
     ancestors.add(tag);
-    stack.push({ tag, depth: frame.depth, exit: true });
-    for (let i = items.length - 1; i >= 0; i--) stack.push({ tag: items[i], depth: frame.depth + 1, exit: false });
+    for (let i = 0; i < items.length; i++) visit(items[i], depth + 1);
+    ancestors.delete(tag);
   }
+  visit(root, 0);
 }
 
 /**

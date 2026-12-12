@@ -7,7 +7,7 @@ import AdmZip from 'adm-zip';
 import {
   BlockConfig, BlockDefinition, BlockState, BlueprintDocument, BlueprintLogic,
   BlueprintHeader, parseSmbph, writeSmbph,
-  Inventory, ItemStack, documentRevision, emptySegment, emptySmd3File,
+  Inventory, ItemStack, Tags, writeTo, documentRevision, emptySegment, emptySmd3File,
   parseSmbpm, prepareBlueprintPatch, prepareCataloguePatch, prepareInventoryPatch,
   prepareBlueprintBlockRemap, publishDocumentPatch, setBlock, validateBlueprintReferences, writeSmbpl, writeSmbpm, writeSmd3,
 } from '../../src/index.js';
@@ -144,5 +144,68 @@ describe('SDK prepared patches', () => {
     for (const plan of [[matched(0, 6)], [matched(5, 0)], [matched(5, 6), matched(5, 7)], [matched(5, 6), matched(7, 6)]]) {
       assert.throws(() => prepareBlueprintBlockRemap(bytes, plan), { code: 'E_CONFLICT' });
     }
+  });
+});
+
+describe('Transaction parity', () => {
+  it('orders edits, validates intermediate capacity and preserves opaque bytes', () => {
+    const group = ItemStack.grouped(1, 'test', [{ type: 4, count: 2 }, { type: 5, count: 3 }]);
+    const special = ItemStack.special(2, { type: -9, id: 1, subId: -1, payload: Tags.byteArray(null, Buffer.of(0, 255)) });
+    const first = new Inventory(new Map([[1, group], [2, special]]), 2);
+    const original = Inventory.fromTag(first.toTag(), { maxSlots: 2 });
+    assert.equal(prepareInventoryPatch(original, []).apply(original), original);
+    const extra = new ItemStack(3, 5, 6);
+    assert.throws(() => prepareInventoryPatch(original, [{ slot: 3, item: extra }, { slot: 1, item: null }]), { code: 'E_LIMIT' });
+    assert.throws(() => original.withEdits([{ slot: 3, item: { slot: 3 } as ItemStack }]), { code: 'E_FORMAT' });
+    const patch = prepareInventoryPatch(original, [{ slot: 1, item: new ItemStack(1, 4, 0) },
+      { slot: 3, item: extra }, { slot: 2, item: special }]);
+    const changed = patch.apply(original);
+    assert.deepEqual(writeTo(changed.toTag()), writeTo(original.remove(1).set(extra).set(special).toTag()));
+    assert.deepEqual(patch.changes.map(c => c.slot), [1, 3]);
+    assert.deepEqual(original.byType(42), []);
+    original.byType(4).pop();
+    assert.deepEqual(original.byType(4).map(stack => stack.slot), [1]);
+    assert.equal(changed.countOf(5), 6);
+    assert.equal(original.countOf(5), 3);
+    const updated = original.withEdits([{ slot: 1, item: new ItemStack(1, 4, 1) }]);
+    assert.equal(updated.countOf(4), 1);
+    assert.throws(() => patch.apply(updated), { code: 'E_CONFLICT' });
+  });
+  it('retains the first catalogue value and rebuilds indexes in final order', () => {
+    const a = BlockDefinition.create({ id: 1, name: 'A' });
+    const b = BlockDefinition.create({ id: 2, name: 'B' });
+    const config = BlockConfig.fromBlocks([a, b]);
+    assert.equal(prepareCataloguePatch(config, []).apply(config), config);
+    const edits = [{ id: 1, update: null }, { id: 1, update: a }, { id: 1, update: { name: 'Last' } }];
+    const patch = prepareCataloguePatch(config, edits);
+    const final = patch.apply(config);
+    assert.equal(patch.changes[0].before?.name, 'A');
+    assert.equal(patch.changes[0].after?.name, 'Last');
+    assert.equal(final.getByName('last')?.id, 1);
+    assert.equal(final.toXml(), config.delete(1).set(a.with({ name: 'Last' })).toXml());
+    assert.equal(patch.expectedRevision, documentRevision(Buffer.from(config.toXml())));
+    assert.throws(() => patch.apply(final), { code: 'E_CONFLICT' });
+  });
+  it('agrees with a full archive reload for additions, removals and changed headers', () => {
+    const { bytes } = fixture();
+    const edits = [{ entityPath: 'Ship', position: { x: 0, y: 0, z: 0 }, block: BlockState.create(0) },
+      { entityPath: 'Ship/ATTACHED_2', position: { x: -300, y: 2, z: 0 }, block: BlockState.create(42) },
+      { entityPath: 'Ship', position: { x: 300, y: 2, z: 0 }, block: BlockState.create(43) }];
+    // Allocating a new segment records the wall clock in its native int64 timestamp.
+    const now = Date.now;
+    const prepare = () => {
+      Date.now = () => 123456789;
+      try { return [prepareBlueprintPatch(bytes, edits), prepareBlueprintPatch(bytes, edits, { segmentOptions: {} })]; }
+      finally { Date.now = now; }
+    };
+    const [plan, strict] = prepare();
+    assert.deepEqual(plan.apply(bytes), strict.apply(bytes));
+    assert.deepEqual(plan.resources, strict.resources);
+    const before = BlueprintDocument.fromSment(bytes).toFiles();
+    const after = BlueprintDocument.fromSment(plan.apply(bytes)).toFiles();
+    assert.deepEqual(plan.resources, [...new Set([...before.keys(), ...after.keys()])].filter(name =>
+      !before.get(name)?.equals(after.get(name)!)));
+    assert.deepEqual(plan.diagnostics, validateBlueprintReferences(BlueprintDocument.fromSment(plan.apply(bytes))));
+    assert.throws(() => prepareBlueprintPatch(bytes, edits, { maxBlocks: 65536 }), { code: 'E_LIMIT' });
   });
 });

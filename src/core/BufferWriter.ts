@@ -56,9 +56,8 @@ export class BufferWriter {
    */
   writeInt8(v: number): void {
     if (!Number.isInteger(v) || v < -128 || v > 127) throw new RangeError('writeInt8 requires an integer in [-128, 127]');
-    this._ensure(1);
-    this.buf.writeInt8(v, this._pos);
-    this._pos++;
+    if (this._pos === this.buf.length) this._ensure(1);
+    this.buf[this._pos++] = v;
   }
 
   /**
@@ -104,9 +103,13 @@ export class BufferWriter {
    */
   writeInt32BE(v: number): void {
     if (!Number.isInteger(v) || v < -2147483648 || v > 2147483647) throw new RangeError('writeInt32BE requires an integer in [-2147483648, 2147483647]');
-    this._ensure(4);
-    this.buf.writeInt32BE(v, this._pos);
-    this._pos += 4;
+    const offset = this._pos;
+    if (offset + 4 > this.buf.length) this._ensure(4);
+    this.buf[offset] = v >>> 24;
+    this.buf[offset + 1] = v >>> 16;
+    this.buf[offset + 2] = v >>> 8;
+    this.buf[offset + 3] = v;
+    this._pos = offset + 4;
   }
 
   /**

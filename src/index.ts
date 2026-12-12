@@ -62,3 +62,5 @@ export { documentRevision, publishDocumentPatch, prepareInventoryPatch, prepareC
   prepareBlueprintBlockRemap } from './sdk/Patches.js';
 export type { PreparedPatch, InventorySlotEdit, CatalogueEdit, CatalogueChange, BlueprintBlockEdit,
   BlueprintPatchOptions, PreparedBlueprintPatch } from './sdk/Patches.js';
+export { DocumentPool } from './sdk/DocumentPool.js';
+export type { DocumentTask, DocumentTaskResult } from './sdk/DocumentPool.js';

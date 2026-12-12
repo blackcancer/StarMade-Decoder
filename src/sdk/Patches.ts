@@ -4,11 +4,11 @@ import { isDeepStrictEqual } from 'node:util';
 import fs from 'node:fs';
 import path from 'node:path';
 import { boundedInteger, DecodeError } from '../core/DecodeError.js';
-import { BlockConfig, BlockDefinition, type BlockDefinitionUpdate } from '../config/BlockConfig.js';
+import { BlockConfig, BlockDefinition, reindexCatalogue, type BlockDefinitionUpdate } from '../config/BlockConfig.js';
 import { Inventory, ItemStack, type ItemStackJSON } from '../objects/components/Inventory.js';
 import { writeTo } from '../core/TagParser.js';
 import type { BlockPosition } from '../objects/ElementPosition.js';
-import { BlueprintDocument } from '../smd3/BlueprintDocument.js';
+import { BlueprintDocument, renderBlockPatch } from '../smd3/BlueprintDocument.js';
 import type { BlueprintNode } from '../smd3/BlueprintModel.js';
 import type { BlueprintParseOptions } from '../smd3/BlueprintReadContext.js';
 import type { BlockData } from '../smd3/Smd3Parser.js';
@@ -77,13 +77,27 @@ export function publishDocumentPatch(filename: string, patch: PreparedPatch<Uint
   } finally { fs.rmSync(lock, { recursive: true, force: true }); }
 }
 
+/** Cache only immutable model revisions. Raw caller-owned byte arrays always require hashing. */
+const revisions = new WeakMap<Inventory | BlockConfig, string>();
+
+/** Computes the canonical digest once per inventory or catalogue instance. */
+function revision<T>(value: T, encode: (item: T) => Uint8Array): string {
+  if (!(value instanceof Inventory || value instanceof BlockConfig)) return documentRevision(encode(value));
+  let digest = revisions.get(value);
+  if (!digest) {
+    digest = documentRevision(encode(value));
+    revisions.set(value, digest);
+  }
+  return digest;
+}
+
 /** Binds a preview and the final serialization to the same source revision. */
 function patch<T, C>(source: T, output: () => T, encode: (value: T) => Uint8Array, changes: readonly C[]): PreparedPatch<T, C> {
-  const expectedRevision = documentRevision(encode(source));
+  const expectedRevision = revision(source, encode);
   return {
     expectedRevision, changes,
     apply(current) {
-      if (documentRevision(encode(current)) !== expectedRevision) throw new DecodeError('E_CONFLICT', 'Source revision changed after patch preparation');
+      if (revision(current, encode) !== expectedRevision) throw new DecodeError('E_CONFLICT', 'Source revision changed after patch preparation');
       return output();
     },
   };
@@ -101,14 +115,16 @@ export function prepareInventoryPatch(inventory: Inventory, edits: Iterable<Inve
   type Change = { slot: number; before: ItemStackJSON | null; after: ItemStackJSON | null };
   const limit = boundedInteger(maxEdits, 'maxEdits');
   const changes = new Map<number, Change>();
-  let updated = inventory, operations = 0;
-  for (const { slot, item } of edits) {
-    if (++operations > limit) throw new DecodeError('E_LIMIT', 'Inventory edit budget exceeded');
-    boundedInteger(slot, 'slot', 0x7fffffff);
-    if (item && item.slot !== slot) throw new DecodeError('E_FORMAT', 'Patch item slot does not match its target');
-    updated = item ? updated.set(item) : updated.remove(slot);
-    changes.set(slot, { slot, before: inventory.get(slot)?.toJSON() ?? null, after: updated.get(slot)?.toJSON() ?? null });
+  function* ordered() {
+    let operations = 0;
+    for (const { slot, item } of edits) {
+      if (++operations > limit) throw new DecodeError('E_LIMIT', 'Inventory edit budget exceeded');
+      yield { slot, item };
+      changes.set(slot, { slot, before: inventory.get(slot)?.toJSON() ?? null, after: null });
+    }
   }
+  const updated = inventory.withEdits(ordered());
+  for (const change of changes.values()) change.after = updated.get(change.slot)?.toJSON() ?? null;
   return patch(inventory, () => updated, value => writeTo(value.toTag()),
     [...changes.values()].filter(change => !isDeepStrictEqual(change.before, change.after)));
 }
@@ -131,17 +147,15 @@ export function prepareCataloguePatch(catalogue: BlockConfig, edits: Iterable<Ca
   maxEdits = 10000): PreparedPatch<BlockConfig, CatalogueChange> {
   const limit = boundedInteger(maxEdits, 'maxEdits');
   const changes = new Map<number, CatalogueChange>();
-  const describe = (config: BlockConfig, id: number) => {
-    const block = config.getById(id);
-    return block ? describeBlockDefinition(block) : null;
-  };
-  let updated = catalogue, operations = 0;
+  const blocks = new Map(catalogue.all.map(block => [block.id, block]));
+  const describe = (block?: BlockDefinition) => block ? describeBlockDefinition(block) : null;
+  let operations = 0;
   for (const { id, update } of edits) {
     if (++operations > limit) throw new DecodeError('E_LIMIT', 'Catalogue edit budget exceeded');
-    const block = updated.getById(id);
+    const block = blocks.get(id);
     if (update?.id !== undefined && update.id !== id) throw new DecodeError('E_RANGE', 'Catalogue patch requires a stable ID');
     if (update instanceof BlockDefinition) {
-      updated = updated.set(update);
+      blocks.set(id, update);
     } else if (!block) throw new DecodeError('E_RANGE', 'Catalogue patch requires an existing block definition');
     else if (update) {
       const validated = validateBlockDefinitionUpdate(block, update);
@@ -149,12 +163,14 @@ export function prepareCataloguePatch(catalogue: BlockConfig, edits: Iterable<Ca
         const detail = validated.diagnostics[0];
         throw new DecodeError(detail.code, detail.message, detail);
       }
-      updated = updated.set(validated.value);
-    } else updated = updated.delete(id);
-    changes.set(id, { id, before: describe(catalogue, id), after: describe(updated, id) });
+      blocks.set(id, validated.value);
+    } else blocks.delete(id);
+    if (!changes.has(id)) changes.set(id, { id, before: describe(block), after: null });
   }
+  const updated = operations ? catalogue[reindexCatalogue](blocks.values()) : catalogue;
+  const preview = [...changes.values()].map(change => ({ ...change, after: describe(blocks.get(change.id)) }));
   return patch(catalogue, () => updated, value => Buffer.from(value.toXml()),
-    [...changes.values()].filter(change => !isDeepStrictEqual(change.before, change.after)));
+    preview.filter(change => !isDeepStrictEqual(change.before, change.after)));
 }
 
 /** Explicit entity-local cell replacement. */
@@ -194,7 +210,6 @@ export function prepareBlueprintPatch(source: Uint8Array, edits: Iterable<Bluepr
 function stageBlueprintPatch(source: Uint8Array, doc: BlueprintDocument, hierarchy: readonly BlueprintNode[],
   edits: Iterable<BlueprintBlockEdit>, options: BlueprintPatchOptions): PreparedBlueprintPatch {
   const limit = boundedInteger(options.maxEdits ?? 10000, 'maxEdits');
-  const original = doc.toFiles();
   const nodes = new Map(hierarchy.map(node => [node.path, node]));
   const changes = new Map<string, PreparedBlueprintPatch['changes'][number]>();
   let operations = 0;
@@ -208,11 +223,11 @@ function stageBlueprintPatch(source: Uint8Array, doc: BlueprintDocument, hierarc
   }
   const effective = [...changes.values()].filter(change => change.before !== change.after);
   for (const change of effective) nodes.get(change.entityPath)!.blocks.set(change.position, BlockState.fromWord(change.after));
-  const output = doc.toBuffer();
-  const written = BlueprintDocument.fromSment(output, options);
-  const files = written.toFiles();
-  const resources = [...new Set([...original.keys(), ...files.keys()])]
-    .filter(name => !isDeepStrictEqual(original.get(name), files.get(name)));
+  const { output, resources } = doc[renderBlockPatch]();
+  // Explicit migration codecs, region input limits and custom Tag factories
+  // can change the interpretation of emitted bytes. Reopen for these policies.
+  const written = options.segmentOptions || options.tagFactories
+    ? BlueprintDocument.fromSment(output, options) : doc;
   return {
     ...patch(source, () => Buffer.from(output), value => value, effective),
     resources,

@@ -299,3 +299,13 @@ describe('Factions preservation and immutable validation', () => {
     assert.throws(() => parseFactions(Tags.struct(null, [Tags.byte(null, 0), Tags.struct('preset', [Tags.string(null, 'not a faction')])])));
   });
 });
+
+it('keeps reversed pairs, self relations and detached adjacency lists in file order', () => {
+  const a = new FactionRelation(3, 2, 0), b = new FactionRelation(2, 2, 1);
+  const model = new FactionManager(0, new Map(), [a, b], 0n);
+  assert.equal(model.getRelation(2, 3), a);
+  assert.equal(model.getRelation(3, 2), a);
+  model.getRelationsOf(2).pop();
+  assert.deepEqual(model.getRelationsOf(2), [a, b]);
+  assert.deepEqual(model.getRelationsOf(8), []);
+});

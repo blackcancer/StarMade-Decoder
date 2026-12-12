@@ -2,9 +2,12 @@
 import { Tag } from './Tag.js';
 import { Tags } from './TagBuilder.js';
 import { TagType } from './TagType.js';
-import { DecodeError } from './DecodeError.js';
-import { readFrom, writeTo, readTagDocument, type TagDocument, type TagReadOptions } from './TagParser.js';
+import { DecodeError, boundedInteger } from './DecodeError.js';
+import { initialTagSnapshot, readFrom, writeTo, readTagDocument, type TagDocument, type TagReadOptions } from './TagParser.js';
 import { tagModelOptions } from './TagModel.js';
+
+/** Only a fresh internal read may reuse the document's initial validation. */
+const fresh = Symbol('fresh');
 
 /** Validated detached root and an optional original file envelope. */
 export class TagModelFile {
@@ -13,10 +16,17 @@ export class TagModelFile {
   private readonly encodedFile: Buffer;
   readonly options: TagReadOptions;
   /** Validates and snapshots a supplied tree; only an explicit file read has a source envelope. */
-  constructor(root: Tag, options: TagReadOptions = {}, private readonly document?: TagDocument, originalBytes?: Buffer) {
-    this.options = Object.freeze(tagModelOptions(options)); this.bytes = writeTo(root, this.options);
-    this.originalBytes = originalBytes ? Buffer.from(originalBytes) : this.bytes;
-    this.encodedFile = document ? document.toBuffer(root) : this.bytes;
+  constructor(root: Tag, options: TagReadOptions = {}, private readonly document?: TagDocument, originalBytes?: Buffer | typeof fresh) {
+    this.options = Object.freeze(tagModelOptions(options));
+    if (originalBytes === fresh) {
+      const initial = document![initialTagSnapshot]();
+      this.originalBytes = this.bytes = initial.bytes;
+      this.encodedFile = initial.encoded;
+    } else {
+      this.bytes = writeTo(root, this.options);
+      this.originalBytes = originalBytes ? Buffer.from(originalBytes) : this.bytes;
+      this.encodedFile = document ? document.toBuffer(root) : this.bytes;
+    }
     Object.freeze(this);
   }
   /** Complete detached tree, safe to edit without mutating the source model. */
@@ -31,8 +41,10 @@ export class TagModelFile {
   static fromBuffer(data: Uint8Array, options: TagReadOptions = {}): TagModelFile {
     const document = readTagDocument(data, options);
     const local = { ...options };
-    if (document.compressed && local.maxInflatedBytes !== undefined) local.maxInflatedBytes += 2;
-    return new TagModelFile(document.root, local, document);
+    if (document.compressed && local.maxInflatedBytes !== undefined) {
+      local.maxInflatedBytes = boundedInteger(local.maxInflatedBytes + 2, 'maxInflatedBytes');
+    }
+    return new TagModelFile(document.root, local, document, fresh);
   }
 }
 

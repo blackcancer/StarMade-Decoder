@@ -52,8 +52,8 @@ function restore(bytes: Buffer, opts: TagReadOptions): Tag { return readFrom(byt
 /** Validates and detaches complete Tag graphs, including opaque payloads. */
 function copyTag(tag: Tag, opts: TagReadOptions): Tag { return restore(writeTo(tag, opts), opts); }
 /** Captures original bytes and baseline field values. */
-function remember(model: object, tag: Tag, fields: Fields): void {
-  origins.set(model, { bytes: writeTo(tag, options(model)), fields: new Map([...fields].map(([index, value]) => [index, writeTo(value, options(model))])) });
+function remember(model: object, bytes: Buffer, fields: Fields): void {
+  origins.set(model, { bytes, fields: new Map([...fields].map(([index, value]) => [index, writeTo(value, options(model))])) });
   pristineModels.add(model);
 }
 /** A freshly parsed revision already has a validated representation of all of its fields. */
@@ -135,11 +135,11 @@ export class FactionMember implements FactionMemberFields {
   }
   /** Reads mandatory STRING/BYTE fields, retaining the historical SDK INT rank until an explicit edit. */
   static fromTag(tag: Tag, opts: TagReadOptions = {}): FactionMember {
-    const local = localOptions(opts), root = copyTag(tag, local), data = parts(root);
+    const local = localOptions(opts), bytes = writeTo(tag, local), root = restore(bytes, local), data = parts(root);
     if (data[0]?.type !== TagType.STRING || ![TagType.BYTE, TagType.INT].includes(data[1]?.type)) throw new DecodeError('E_FORMAT', 'Invalid faction member identity or role');
     optional(data, 2, TagType.LONG); optional(data, 3, TagType.VECTOR3i); optional(data, 4, TagType.LONG);
     const result = new FactionMember(data[0].getString(), data[1].value as number, local);
-    remember(result, root, result.fields()); return result;
+    remember(result, bytes, result.fields()); return result;
   }
   /** Semantic field projection used to preserve unchanged original encodings. */
   private fields(): Fields { return new Map([[0, Tags.string(null, this.playerUID)], [1, Tags.byte(null, this.role)]]); }
@@ -174,8 +174,8 @@ export class FactionRelation implements FactionRelationFields {
   get isAlly(): boolean { return this.relation === RELATION_ALLY; }
   /** Requires the actual INT/INT/BYTE triple before exposing a relation. */
   static fromTag(tag: Tag, opts: TagReadOptions = {}): FactionRelation {
-    const local = localOptions(opts), root = copyTag(tag, local), data = parts(root); types(data, [TagType.INT, TagType.INT, TagType.BYTE]);
-    const result = new FactionRelation(data[0].getInt(), data[1].getInt(), data[2].getByte(), local); remember(result, root, result.fields()); return result;
+    const local = localOptions(opts), bytes = writeTo(tag, local), root = restore(bytes, local), data = parts(root); types(data, [TagType.INT, TagType.INT, TagType.BYTE]);
+    const result = new FactionRelation(data[0].getInt(), data[1].getInt(), data[2].getByte(), local); remember(result, bytes, result.fields()); return result;
   }
   /** Current relation fields with their actual storage widths. */
   private fields(): Fields { return new Map([[0, Tags.int(null, this.factionA)], [1, Tags.int(null, this.factionB)], [2, Tags.byte(null, this.relation)]]); }
@@ -212,7 +212,7 @@ export class Faction implements FactionFields {
     }
     this.people = Object.freeze([...members]);
     if (!roles) throw new DecodeError('E_INCOMPLETE', 'New factions require an explicit roles Tag');
-    const roleCopy = copyTag(roles, options(this)); checkRoles(roleCopy, id); this.roleBytes = writeTo(roleCopy, options(this));
+    this.roleBytes = writeTo(roles, options(this)); checkRoles(restore(this.roleBytes, options(this)), id);
     for (const value of [Tags.string(null, name), Tags.string(null, description), Tags.string(null, homebaseUID), Tags.string(null, password), Tags.string(null, code), Tags.long(null, dateCreated)]) writeTo(value, options(this));
     Object.freeze(this);
   }
@@ -268,7 +268,7 @@ export class Faction implements FactionFields {
   /** Reads mandatory fields and only the historical optional suffixes supported by the game. */
   static fromTag(tag: Tag, id: number, opts: TagReadOptions = {}): Faction {
     integer(id, -2147483648, 2147483647);
-    const local = localOptions(opts), root = copyTag(tag, local), data = parts(root);
+    const local = localOptions(opts), bytes = writeTo(tag, local), root = restore(bytes, local), data = parts(root);
     types(data, [TagType.STRING, TagType.STRING, TagType.STRING, TagType.LONG, TagType.STRUCT, TagType.BYTE,
       TagType.STRUCT, TagType.STRING, TagType.STRING, TagType.INT, TagType.BYTE, TagType.BYTE, TagType.VECTOR3i]);
     for (const [index, type] of [[13, TagType.BYTE], [14, TagType.STRUCT], [15, TagType.INT], [16, TagType.VECTOR3f], [17, TagType.BYTE],
@@ -280,7 +280,7 @@ export class Faction implements FactionFields {
       parts(data[4]).map(member => FactionMember.fromTag(member, local)), data[5].getByte() === 1, data[7].getString(), data[8].getString(),
       data[10].getByte() !== 0, data[11].getByte() !== 0, data[18] ? data[18].getFloat() : 0, data[15] ? data[15].getInt() : 0,
       data[17] ? data[17].getByte() !== 0 : false, npc(factionId), data[6], data[0].getString(), local);
-    remember(result, root, result.fields(root)); return result;
+    remember(result, bytes, result.fields(root)); return result;
   }
   /** Describes the current faction without exposing passwords or permission masks. */
   toString(): string { return `Faction(id=${this.id}, name="${this.name}", members=${this.memberCount}, npc=${this.isNPC})`; }
@@ -288,6 +288,8 @@ export class Faction implements FactionFields {
 
 /** An immutable current or historical faction archive retaining opaque policy sections. */
 export class FactionManager {
+  readonly #pairs = new Map<string, FactionRelation>();
+  #adjacent?: Map<number, FactionRelation[]>;
   private readonly entries: ReadonlyMap<number, Faction>;
   private readonly links: readonly FactionRelation[];
   /** Creates a current-layout manager and detaches caller-owned maps and arrays. */
@@ -296,11 +298,10 @@ export class FactionManager {
     if (version !== 0) throw new DecodeError('E_UNSUPPORTED', 'Unsupported faction manager version');
     if (!(factions instanceof Map) || !Array.isArray(relations)) throw new DecodeError('E_FORMAT', 'Expected faction map and relation list');
     for (const [id, faction] of factions) if (!(faction instanceof Faction) || id !== faction.id) throw new DecodeError('E_FORMAT', 'Faction map key differs from faction.id');
-    const pairs = new Set<string>();
     for (const relation of relations) {
       if (!(relation instanceof FactionRelation)) throw new DecodeError('E_FORMAT', 'Expected faction relation');
       const key = `${Math.min(relation.factionA, relation.factionB)},${Math.max(relation.factionA, relation.factionB)}`;
-      if (pairs.has(key)) throw new DecodeError('E_FORMAT', 'Duplicate faction relation'); pairs.add(key);
+      if (this.#pairs.has(key)) throw new DecodeError('E_FORMAT', 'Duplicate faction relation'); this.#pairs.set(key, relation);
     }
     this.entries = new Map(factions); this.links = Object.freeze([...relations]); writeTo(Tags.long(null, lastUpdate), options(this)); Object.freeze(this);
   }
@@ -318,10 +319,22 @@ export class FactionManager {
   get npcFactions(): Faction[] { return this.all.filter(faction => faction.isNPC); }
   /** Looks up an undirected relation without changing its original endpoint order. */
   getRelation(a: number, b: number): FactionRelation | undefined {
-    return this.links.find(relation => (relation.factionA === a && relation.factionB === b) || (relation.factionA === b && relation.factionB === a));
+    return this.#pairs.get(a < b ? `${a},${b}` : `${b},${a}`);
   }
   /** Selects all relations touching one faction. */
-  getRelationsOf(id: number): FactionRelation[] { return this.links.filter(relation => relation.factionA === id || relation.factionB === id); }
+  getRelationsOf(id: number): FactionRelation[] {
+    if (!this.#adjacent) {
+      this.#adjacent = new Map();
+      for (const link of this.links) {
+        for (const endpoint of new Set([link.factionA, link.factionB])) {
+          let row = this.#adjacent.get(endpoint);
+          if (!row) this.#adjacent.set(endpoint, row = []);
+          row.push(link);
+        }
+      }
+    }
+    return this.#adjacent.get(id)?.slice() ?? [];
+  }
   /** Applies a new collection snapshot while preserving wrappers, source fields and the file envelope. */
   private updated(factions: ReadonlyMap<number, Faction>, relations: readonly FactionRelation[], time = this.lastUpdate): FactionManager {
     const result = inherit(this, new FactionManager(this.version, factions, relations, time, options(this))), saved = wrappers.get(this), document = documents.get(this);
@@ -353,7 +366,7 @@ export class FactionManager {
   /** Parses only the recognized current/legacy manager layouts with their actual mandatory fields. */
   static fromTag(root: Tag, opts: TagReadOptions = {}): FactionManager {
     if (root.type !== TagType.STRUCT) throw new TypeError('FactionManager.fromTag: expected STRUCT root');
-    const local = localOptions(opts), template = copyTag(root, local), data = parts(template);
+    const local = localOptions(opts), bytes = writeTo(root, local), template = restore(bytes, local), data = parts(template);
     if (!['factions-v0', 'factions-v1', 'factions-v2'].includes(template.name!)) throw new DecodeError('E_UNSUPPORTED', 'Unsupported faction archive layout');
     const legacy = template.name !== 'factions-v2', factionIndex = legacy ? 0 : 3, relationIndex = legacy ? 3 : 6, timeIndex = legacy ? 5 : 8;
     types(data, legacy ? [TagType.STRUCT, TagType.STRUCT, TagType.STRUCT, TagType.STRUCT, TagType.STRUCT]
@@ -370,7 +383,13 @@ export class FactionManager {
     }
     const result = new FactionManager(legacy ? 0 : data[0].getByte(), entries,
       parts(data[relationIndex]).map(entry => FactionRelation.fromTag(entry, local)), data[timeIndex] ? data[timeIndex].getLong() : 0n, local);
-    wrappers.set(result, saved); remember(result, template, result.fields(template)); return result;
+    wrappers.set(result, saved);
+    // Pristine collection children already carry the exact names, wrappers and extensions.
+    const fields: Fields = new Map([[factionIndex, data[factionIndex]], [relationIndex, data[relationIndex]],
+      [timeIndex, Tags.long(null, result.lastUpdate)]]);
+    if (!legacy) fields.set(0, Tags.byte(null, result.version));
+    remember(result, bytes, fields);
+    return result;
   }
   /** Renders actual collection slots, preserving original wrapper keys even when an old key differs from the inner ID. */
   private fields(before: Tag | undefined): Fields {

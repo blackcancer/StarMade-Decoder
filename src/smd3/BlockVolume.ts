@@ -118,7 +118,7 @@ export class BlockVolume {
   /** Counts each non-air type from content, independently of stale header statistics. */
   countsByType(): ReadonlyMap<number, number> {
     const counts = new Map<number, number>();
-    for (const block of this.entries()) counts.set(block.state.type, (counts.get(block.state.type) ?? 0) + 1);
+    for (const segment of this.cells.values()) segment.countTypesInto(counts);
     return counts;
   }
   /** Detached region snapshots for existing writers; original physical layouts belong to the document. */

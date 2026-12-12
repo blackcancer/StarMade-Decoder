@@ -70,6 +70,12 @@ export class Segment {
         new BlockState(block), config?.getById(block.type));
     }
   }
+  /** Accumulates occupied types without materializing positions or block objects. */
+  countTypesInto(counts: Map<number, number>): void {
+    for (const { type } of this.data.blocks) {
+      if (type !== 0) counts.set(type, (counts.get(type) ?? 0) + 1);
+    }
+  }
   /** Detached packed words suitable for typed-array consumers and worker transfers. */
   toPackedWords(): Uint32Array { return Uint32Array.from(this.data.blocks, encodeBlockWord); }
   /** Detached plain decoder/renderer model, including a refreshed block count. */

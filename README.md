@@ -7,7 +7,7 @@ The SDK implements the Java `org.schema.schine.resource.tag.Tag` binary format a
 `ServerConfig` exposes the [210 current game settings](docs/API.md#serverconfig)
 with defaults, bounds or choices and effect descriptions for configuration tools.
 
-The **2.3.0 SDK** provides dedicated models for every supported format family,
+The **2.4.0 SDK** provides dedicated models for every supported format family,
 including auxiliary files, configuration, entities, inventories and blueprints.
 Models validate stored values, retain opaque data and expose caller-selected limits.
 See the [format matrix](docs/FORMAT_MODELS.md#coverage-of-supported-formats) for
@@ -20,6 +20,10 @@ to StarMade-DB. This package provides format operations for those consumers.
 The working-tree database codecs target Open `e5a3b49d8` by default. Historical
 SDK 2.0.1 cells require an explicit `legacy-sdk` profile; see
 [database compatibility and migration](docs/API.md#database-binary-values).
+
+The 2.4.0 source adds [bounded document workers](docs/API.md#documentpool)
+and faster batched inventory, catalogue and blueprint edits. See the
+[performance and memory measurements](docs/PERFORMANCE_PARITY.md).
 
 ## Features
 
@@ -60,10 +64,10 @@ project's `package.json`.
 
 ### npm
 
-Install the public package from [npmjs.com](https://www.npmjs.com/package/starmade-decoder/v/2.3.0).
+Install the public package from [npmjs.com](https://www.npmjs.com/package/starmade-decoder/v/2.4.0).
 
 ```sh
-npm install starmade-decoder@2.3.0
+npm install starmade-decoder@2.4.0
 ```
 
 ### GitHub Packages
@@ -76,7 +80,7 @@ packages continue to use your default registry. [GitHub registry authentication]
 
 ```sh
 npm login --scope=@blackcancer --registry=https://npm.pkg.github.com --auth-type=legacy
-npm install @blackcancer/starmade-decoder@2.3.0
+npm install @blackcancer/starmade-decoder@2.4.0
 ```
 
 Use the module name you installed in your imports. The SDK examples use
@@ -84,11 +88,11 @@ Use the module name you installed in your imports. The SDK examples use
 Both installs provide the `starmade-decoder` command. Run
 `npm exec -- starmade-decoder --help` from your project.
 
-The [2.3.0 release](https://github.com/blackcancer/StarMade-Decoder/releases/tag/v2.3.0)
+The [2.4.0 release](https://github.com/blackcancer/StarMade-Decoder/releases/tag/v2.4.0)
 also provides an installable archive.
 
 ```sh
-npm install https://github.com/blackcancer/StarMade-Decoder/releases/download/v2.3.0/starmade-decoder-2.3.0.tgz
+npm install https://github.com/blackcancer/StarMade-Decoder/releases/download/v2.4.0/starmade-decoder-2.4.0.tgz
 ```
 
 ## Build from source

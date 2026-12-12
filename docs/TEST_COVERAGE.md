@@ -1,5 +1,18 @@
 # Exact line and branch coverage
 
+## Local qualification of 2.4.0
+
+On 12 December 2026 with Node 20.20.2 and `STARMADE_TEST_DIR=/srv/StarMade`,
+`npm run coverage:check` passed **1,672 tests** with zero pending tests.
+The per-file gate measured **31,679/31,679 lines** and **10,416/10,416 branches**
+in 143 source files, with no skipped counters. Function coverage was
+2,505/2,512 (99.72%). All four invalid reports were rejected by
+`node scripts/test-coverage-gate.mjs`.
+
+The isolated package test exercises a document worker on a complete archive.
+The independent format, Python LZ4 and native liblz4 checks passed. See the
+[2.3.0 differential checks and benchmark](PERFORMANCE_PARITY.md).
+
 ## Qualification of 2.3.0
 
 With `STARMADE_TEST_DIR=/srv/StarMade npm run coverage:check`, **1,661 tests

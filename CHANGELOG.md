@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.4.0 — 2026-12-12
+
+- Batch inventory and catalogue edits in iteration order. Reuse immutable revision digests and XML fragments while retaining file conflict checks.
+- Index grouped inventory counts, undirected faction relations and overlapping subtitle cues.
+- Reduce allocation during Tag validation and reuse validated snapshots for entities and factions.
+- Render blueprint block patches once and reuse unchanged ZIP payloads. Keep strict reloading for custom segment settings and Tag factories.
+- Add an optional bounded `DocumentPool` for opening and reserializing independent files in worker threads.
+- Document [time, peak memory and output parity](docs/PERFORMANCE_PARITY.md).
+
 ## 2.3.0 — 2026-12-11
 
 - Add typed document probing and opening, per-operation Tag factories and structured diagnostics.

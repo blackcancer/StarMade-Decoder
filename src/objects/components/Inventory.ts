@@ -174,6 +174,7 @@ export class ItemStack {
  * Represents the Inventory model used by high-level entity component modelling.
  */
 export class Inventory {
+  #types?: Map<number, { items: ItemStack[]; count: number }>;
   /** Map<slot, ItemStack> */
   private readonly _slots: Map<number, ItemStack>;
 
@@ -352,15 +353,50 @@ export class Inventory {
    */
   get isFull(): boolean                      { return this._slots.size >= this.maxSlots; }
 
-  /** All items of a given block type. */
-  byType(type: number): ItemStack[] {
-    return [...this._slots.values()].filter(i => i.type === type || i.group?.items.some(item => item.type === type));
+  /** Index both the group total and each constituent once, preserving slot iteration order. */
+  private types() {
+    if (!this.#types) {
+      const index = new Map<number, { items: ItemStack[]; count: number }>();
+      const add = (type: number, count: number, stack: ItemStack) => {
+        let row = index.get(type);
+        if (!row) index.set(type, row = { items: [], count: 0 });
+        row.items.push(stack);
+        row.count += count;
+      };
+      for (const stack of this._slots.values()) {
+        add(stack.type, stack.count, stack);
+        for (const member of stack.group?.items ?? []) add(member.type, member.count, stack);
+      }
+      this.#types = index;
+    }
+    return this.#types;
   }
 
-  /** Total for one block type. */
+  /** Detached matching slots in inventory order. */
+  byType(type: number): ItemStack[] {
+    return this.types().get(type)?.items.slice() ?? [];
+  }
+
+  /** Total for one block type, including grouped members. */
   countOf(type: number): number {
-    const result = this.byType(type).reduce((s, i) => s + (i.group && i.type !== type ? i.group.items.find(item => item.type === type)!.count : i.count), 0);
-    return boundedInteger(result, 'aggregate item count');
+    return boundedInteger(this.types().get(type)?.count ?? 0, 'aggregate item count');
+  }
+
+  /** Applies ordered replacements with intermediate capacity and payload checks, copying the inventory once. */
+  withEdits(edits: Iterable<{ slot: number; item: ItemStack | null }>): Inventory {
+    let slots: Map<number, ItemStack> | undefined;
+    for (const { slot, item } of edits) {
+      boundedInteger(slot, 'slot', 0x7fffffff);
+      if (item && item.slot !== slot) throw new DecodeError('E_FORMAT', 'Patch item slot does not match its target');
+      if (item && !(item instanceof ItemStack)) throw new DecodeError('E_FORMAT', 'Inventory set requires ItemStack');
+      slots ??= new Map(this._slots);
+      if (!item?.count) slots.delete(slot);
+      else {
+        if (slots.size >= this.maxSlots && !slots.has(slot)) throw new DecodeError('E_LIMIT', 'Inventory exceeds the explicit slot policy');
+        slots.set(slot, new ItemStack(slot, item.type, item.count, item.meta, item.group, this.options));
+      }
+    }
+    return slots ? new Inventory(slots, this.maxSlots, this.template, this.options) : this;
   }
 
   // ── Immutable updates ──────────────────────────────────────────────

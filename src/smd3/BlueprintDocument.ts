@@ -88,6 +88,9 @@ function regionKey(file: Smd3File, sourcePath = ''): string {
     : coordinates ? coordinates.slice(1).map(Number).join('.') : '0.0.0';
 }
 
+/** Internal entry point for SDK patches on an exclusively owned archive. */
+export const renderBlockPatch = Symbol('renderBlockPatch');
+
 /** A document owns original bytes and exposes an editable complete blueprint tree. */
 export class BlueprintDocument {
   readonly archive: BlueprintArchive;
@@ -98,10 +101,10 @@ export class BlueprintDocument {
   private readonly rootName: string;
 
   /** Captures a validated file inventory and parses all modelled resources. */
-  private constructor(entries: BlueprintFileMap, private readonly options: BlueprintParseOptions,
+  private constructor(entries: Map<string, Buffer | null>, private readonly options: BlueprintParseOptions,
     private readonly zip?: BlueprintZip) {
     this.options = { ...options, segmentOptions: { ...options.segmentOptions } };
-    this.original = new Map([...entries].map(([p, b]) => [p, b === null ? null : Buffer.from(b)]));
+    this.original = entries; // Both private factories already supply detached, owned bytes.
     const context = new BlueprintReadContext(options);
     if (context.mode !== 'strict') throw new DecodeError('E_INCOMPLETE', 'Editable blueprint documents require strict parsing');
     const roots = [...entries.keys()].filter(p => /^[^/]+\/header\.smbph$/.test(p));
@@ -238,7 +241,7 @@ export class BlueprintDocument {
   }
 
   /** Rebinds a folder's root name without mutating the caller's model. */
-  private renderFiles(options: BlueprintParseOptions, rootName: string): Map<string, Buffer | null> {
+  private renderFiles(options: BlueprintParseOptions, rootName: string, detach = true): Map<string, Buffer | null> {
     const limits = { ...this.options, ...options };
     const archive = { root: new BlueprintEntity({ ...this.root, name: rootName }), diagnostics: this.archive.diagnostics };
     const located = locate(archive, limits, (entity, p) => this.byEntity.get(entity) ??
@@ -248,7 +251,7 @@ export class BlueprintDocument {
     for (const [p, data] of this.original) {
       const owner = ownerPath(p);
       const target = moved.get(owner);
-      if (target !== undefined) entries.set(target + p.slice(owner.length), data === null ? null : Buffer.from(data));
+      if (target !== undefined) entries.set(target + p.slice(owner.length), data === null || !detach ? data : Buffer.from(data));
     }
     for (const [p, data] of this.extraEdits) {
       const name = `${rootName}/${p}`;
@@ -260,9 +263,36 @@ export class BlueprintDocument {
     return entries;
   }
 
+  /** Renders the archive once. Only block cells can have changed in this private transaction. */
+  [renderBlockPatch]() {
+    const files = this.renderFiles({}, this.root.name, false);
+    const output = this.zip!.toBuffer(files);
+    // toFiles lists ancillary files first, followed by regions in entity order.
+    const names = new Set(this.original.keys());
+    const located = locate(this.archive, this.options, entity => this.byEntity.get(entity));
+    for (const { source } of located) {
+      for (const { path } of source!.regions.values()) {
+        names.delete(path);
+        names.add(path);
+      }
+    }
+    // A reloaded ZIP enumerates new regions lexically within each entity,
+    // with the parent before its attached children.
+    const order = new Map(located.map(({ path }, index) => [path, index]));
+    const additions = [...files.keys()].filter(name => !names.has(name)).sort()
+      .sort((a, b) => order.get(ownerPath(a))! - order.get(ownerPath(b))!);
+    const resources = [...names, ...additions]
+      .filter(name => !isDeepStrictEqual(this.original.get(name), files.get(name)));
+    // A changed region may regenerate the header, including its type counts.
+    for (const { path, entity } of located) {
+      entity.header = parseSmbph(files.get(path + '/header.smbph')!);
+    }
+    return { output, resources };
+  }
+
   /** Returns the exact original ZIP when unchanged, otherwise reuses intact ZIP records. */
   toBuffer(options: BlueprintParseOptions = {}): Buffer {
-    const entries = this.toFiles(options), limits = { ...this.options, ...options };
+    const entries = this.renderFiles(options, this.root.name, false), limits = { ...this.options, ...options };
     return this.zip ? this.zip.toBuffer(entries, limits.maxInputBytes) : createBlueprintZip(entries, limits);
   }
 

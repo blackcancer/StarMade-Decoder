@@ -1569,6 +1569,22 @@ function blockToXml(block: BlockDefinition, namedTypes: boolean): Record<string,
   return result;
 }
 
+/** Internal commit step after validating the ordered catalogue operations. */
+export const reindexCatalogue = Symbol('reindexCatalogue');
+
+/** Immutable definitions share their exact XML fragment across derived catalogues. */
+const namedXml = new WeakMap<BlockDefinition, string>();
+
+/** Cache a fragment per live definition so previous catalogues need not be retained. */
+function namedBlockXml(block: BlockDefinition): string {
+  let xml = namedXml.get(block);
+  if (xml === undefined) {
+    xml = XML_EXTENSION_BUILDER.build({ Block: [blockToXml(block, true)] });
+    namedXml.set(block, xml);
+  }
+  return xml;
+}
+
 // ── BlockConfig ────────────────────────────────────────────────────────────────
 
 /**
@@ -1747,6 +1763,11 @@ export class BlockConfig {
     return new BlockConfig([...this._byId.values()].filter(b => b.id !== id), this.copyCustomSource());
   }
 
+  /** Rebuilds lookup indexes from a staged catalogue, retaining its original file revision. */
+  [reindexCatalogue](blocks: Iterable<BlockDefinition>): BlockConfig {
+    return new BlockConfig([...blocks], this.copyCustomSource());
+  }
+
   // ── Writing ───────────────────────────────────────────────────────────────
 
   /**
@@ -1755,7 +1776,8 @@ export class BlockConfig {
    */
   toXml(): string {
     BlockConfig.fromBlocks(this);
-    return BlockConfig._toXml(this.all, true);
+    return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Config><Element><General><Custom>' +
+      this.all.map(namedBlockXml).join('') + '</Custom></General></Element></Config>';
   }
 
   /**
@@ -2046,19 +2068,19 @@ export class BlockConfig {
    * @param blocks - Input value for the _toXml operation.
    * @returns The computed StarMade-Decoder value.
    */
-  private static _toXml(blocks: BlockDefinition[], namedTypes = false): string {
+  private static _toXml(blocks: BlockDefinition[]): string {
     const xmlObj = {
       Config: {
         Element: {
           General: {
             Custom: {
-              Block: blocks.map(b => blockToXml(b, namedTypes)),
+              Block: blocks.map(b => blockToXml(b, false)),
             },
           },
         },
       },
     };
-    return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' + (namedTypes ? XML_EXTENSION_BUILDER : XML_BUILDER).build(xmlObj);
+    return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' + XML_BUILDER.build(xmlObj);
   }
 
   /**
