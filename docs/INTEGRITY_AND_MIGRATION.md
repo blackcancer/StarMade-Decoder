@@ -155,6 +155,10 @@ caller-owned metadata. Coordinates in `SegmentData` are entity **block**
 coordinates aligned to 32, not segment-grid indices. Timestamps remain under
 caller control.
 
+For [dense SMD3 v2 records](API.md#historical-dense-smd3-v2-records), supply
+`createSmd3V2Styles(catalogue)` as `segmentOptions.v2Styles` to blueprint loaders
+for historical angle and rail orientations. Available since 2.5.1.
+
 ## Explicit migration of old SDK v7 files
 
 SDK versions up to 1.4.0 wrote zlib-compressed, big-endian v7 arrays. Those bytes

@@ -12,6 +12,8 @@
  */
 export {
   parseSmd3,
+  createSmd3V2Styles,
+  decodeSmd3V2Word,
   indexToPos,
   posToIndex,
   getBlock,

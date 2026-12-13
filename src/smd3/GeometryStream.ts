@@ -54,7 +54,7 @@ export interface GeometryOptions extends Pick<
   workingBytes?: number;
   segmentOptions?: Pick<
     NonNullable<BlueprintStreamOptions['segmentOptions']>,
-    'legacyV7ZlibBigEndian' | 'sideNormals'
+    'legacyV7ZlibBigEndian' | 'sideNormals' | 'v2Styles'
   >;
   onProgress?: (progress: { segments: number; skipped: number; pending: number }) => void;
 }
@@ -194,6 +194,9 @@ export async function* streamGeometry(
       legacyV7ZlibBigEndian: options.segmentOptions?.legacyV7ZlibBigEndian === true,
     };
     const settings = JSON.stringify(decode);
+    const v2Styles = options.segmentOptions?.v2Styles?.slice(0, 2048);
+    const legacy = { ...decode, v2Styles };
+    const legacySettings = settings + ':v2:' + Buffer.from(v2Styles ?? []).toString('base64');
     const filename = path.resolve(source);
     const archive = /\.sment$/i.test(filename);
     const context = new BlueprintReadContext({
@@ -242,13 +245,14 @@ export async function* streamGeometry(
     const load = async (job: Job, lane: number) => {
       const record = await job.read(job.offset, job.length);
       signal?.throwIfAborted();
-      const key = cache?.key(record, settings + ':' + job.headerVersion);
+      const recordOptions = record[0] === 2 ? legacy : decode;
+      const key = cache?.key(record, (record[0] === 2 ? legacySettings : settings) + ':' + job.headerVersion);
       const saved = await cache?.lookup(key!, record);
       if (saved) return saved;
       signal?.throwIfAborted();
       const value = pool
-        ? await pool.decode(lane, record.buffer as ArrayBuffer, decode)
-        : decodeSmd3RecordWords(record, decode);
+        ? await pool.decode(lane, record.buffer as ArrayBuffer, recordOptions)
+        : decodeSmd3RecordWords(record, recordOptions);
       await cache?.store(key!, value);
       return value;
     };

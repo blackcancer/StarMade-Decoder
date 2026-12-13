@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.5.1 — 2026-12-13
+
+- Read dense SMD3 v2 records in the SDK, streaming APIs and geometry workers. Validate alignment, compressed lengths and the exact 98,304-byte output.
+- Restore historical angle and rail orientations with `createSmd3V2Styles(catalogue)`. Pass the result as `segmentOptions.v2Styles` to blueprint loaders. Without a matching style the four stored orientation bits are retained.
+- Expose original v2 fields with `decodeSmd3V2Word()` and distinguish catalogue variants in the v2 segment cache. Existing v3–7 decoding is unchanged.
+- See the [v2 API and limitations](docs/API.md#historical-dense-smd3-v2-records). This update covers dense records inside `.smd3` files and adds no v2 writer.
+
 ## 2.5.0 — 2026-12-12
 
 - Stream blueprint folders, `.sment` archives and standalone SMD3 regions with `streamGeometry()`. Preserve entity metadata, docking paths and canonical block words in transferable `Uint32Array` buffers.

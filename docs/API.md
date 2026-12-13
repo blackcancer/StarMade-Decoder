@@ -1344,6 +1344,78 @@ const resources = current.resourcesToBytes(); // 16 bytes
 
 For the opt-in `streamGeometry`, `GeometryPool`, `GeometrySelection`, `SegmentCache`, `captureGeometry`, `diffGeometry` and `applyGeometry` APIs, see the [geometry contract and measurements](geometry.md).
 
+### Historical dense SMD3 v2 records
+
+Available since 2.5.1. This concerns version **2 inside
+a .smd3 record**. Files with the older `.smd2` extension are a different format.
+
+```ts
+import {
+  BlockConfig, SMToolConfig, createSmd3V2Styles, createTagFactories,
+  decodeSmd3V2Word, parseSmd3, streamGeometry, streamBlueprintFolder,
+} from 'starmade-decoder'
+
+const catalogue = BlockConfig.load(SMToolConfig.fromData({
+  starmadeDir: '/srv/StarMade', worldDir: 'world0',
+}))
+const v2Styles = createSmd3V2Styles(catalogue)
+const segmentOptions = { v2Styles }
+
+async function preview(folder: string, signal: AbortSignal) {
+  for await (const event of streamGeometry(folder, { segmentOptions, signal })) {
+    if (event.kind === 'entity') continue // retain docking metadata here
+    if (event.kind === 'end') {
+      if (event.status !== 'complete') throw new Error(event.status)
+      return
+    }
+    for (const word of event.words) {
+      const type = word & 8191
+      if (!type) continue
+      const orientation = (word >>> 21) & 31
+      const active = Boolean(word & 0x100000)
+      // Use orientation directly. The SDK has already applied the v2 conversion.
+    }
+  }
+}
+
+const historical = decodeSmd3V2Word(0x3b212e, v2Styles)
+// With block 302 configured as style 2, rawOrientation is 3 and orientation is 19.
+```
+
+- `createSmd3V2Styles(catalogue: Iterable<{ id: number, blockStyle: number }>): Uint8Array`
+  builds a 2,048-entry conversion table. Reuse it as an immutable snapshot.
+  Rebuild it after changing the catalogue or ID mappings. Use the block IDs
+  stored in the source. Include the catalogue revision in the scene scope.
+- Pass `{ v2Styles }` to `parseSmd3`, `streamSmd3`, `readSmd3SegmentAt`,
+  `Smd3Document` or `CompactSmd3Document`. For blueprint folders, archives,
+  manifests and `streamGeometry`, pass `{ segmentOptions: { v2Styles } }`.
+  For the original blueprint APIs also supply `tagFactories: createTagFactories()`
+  when decoding manager metadata. Worker jobs and cache keys include the v2
+  table only for v2 records. Existing v3–7 decoding is unchanged.
+- `decodeSmd3V2Word(raw: number, styles?: Uint8Array)` accepts an unsigned
+  original 24-bit value and returns `BlockData` plus `raw`, `rawHp` and
+  `rawOrientation`. Pass the original numeric word, never a canonical stream word.
+- Dense v2 uses zlib and exactly 32,768 big-endian three-byte cells. The SDK
+  checks alignment, compressed lengths, trailing data and output bounds.
+  Only data kind 1 is supported. Preserve the source for exact bytes.
+  Unmodified document round trips retain them. This reader does not write v2.
+- The canonical view retains the 11-bit type, saturates the 8-bit health at
+  127 and inverts bit 19 for active. This follows the first historical
+  migration step without game repair or replacement of retired block IDs.
+  Air can have nonzero fields. Test the type before rendering.
+- StarMade-Open `e5a3b49d`, `SegmentData3Byte.convertOrient` and the shape
+  algorithm tables specify 24 entries excluding the icon for styles 2, 4,
+  5 and 6. Inactive cells of those styles add 16 to the high nibble modulo
+  24. Styles 0, 1 and 3, missing IDs and absent catalogues keep the nibble.
+  Consumers that need migrated angles and rails must supply the catalogue.
+  An otherwise complete stream does not certify catalogue completeness.
+
+The Trading Guild B150-18 root has 4,542 occupied cells, including 28
+style-2 and three style-6 cells that require the inactive complement. Its
+two nested attachments add 13 and 30 cells. At core-relative coordinates
+`(4,4,-5)` and `(5,3,-4)` both raw words are `0x3b212e`. Their entity-grid
+coordinates are `(20,20,11)` and `(21,19,12)`. Both migrate to orientation 19.
+
 ### Demand-driven blueprint streams
 
 `streamSmd3(pathOrBytesOrRangeSource, options?)` returns an

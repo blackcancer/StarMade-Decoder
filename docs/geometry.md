@@ -40,6 +40,10 @@ declare function classifyBlockChange(before: number, after: number):
   'added' | 'removed' | 'modified' | 'unchanged'
 ```
 
+For [dense SMD3 v2 records](API.md#historical-dense-smd3-v2-records), supply
+`createSmd3V2Styles(catalogue)` as `segmentOptions.v2Styles` to blueprint loaders
+for historical angle and rail orientations. Available since 2.5.1.
+
 ## Loading into a renderer
 
 ```ts
