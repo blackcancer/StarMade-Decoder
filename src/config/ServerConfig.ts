@@ -61,7 +61,7 @@ export interface ConfigEntryMeta {
   readonly description: string;
 }
 
-/** Current StarMade-Open server settings at e5a3b49; 210 active keys. */
+/** All 212 server settings for StarMade 0.305.11. */
 export const SERVER_CONFIG_SCHEMA: Readonly<Record<string, ConfigEntryMeta>> = {
   WORLD: { type: "string", kind: "string", default: "unset", category: "database", description: "set world to use (set 'old' for using the old world). if no world exists a new one will be set automatically" },
   PROTECT_STARTING_SECTOR: { type: "boolean", kind: "boolean", default: false, choices: [false, true], category: "game", description: "Protects the starting sector" },
@@ -273,6 +273,8 @@ export const SERVER_CONFIG_SCHEMA: Readonly<Record<string, ConfigEntryMeta>> = {
   MAX_EXPLOSION_POOL: { type: "number", kind: "int", default: -1, min: -1, max: 2147483647, category: "debug", description: "Maximum amount of explosions to keep in pool (to reuse in memory, -1 for unlimited)" },
   SERVER_TICK_PROFILER: { type: "boolean", kind: "boolean", default: true, choices: [false, true], category: "debug", description: "Times the server main loop and logs the dominant phase when a tick exceeds SERVER_TICK_WARN_MS (very low cost, helps diagnose stalls)" },
   SERVER_TICK_WARN_MS: { type: "number", kind: "int", default: 120, min: 1, max: 2147483647, category: "debug", description: "Server main-loop tick budget in ms; ticks slower than this get a per-phase breakdown logged (requires SERVER_TICK_PROFILER)" },
+  SHIPYARD_REFUSE_OVERSIZED_DESIGNS: { type: "boolean", kind: "boolean", default: true, choices: [false, true], category: "debug", description: "Unload designs that exceed the shipyard build volume." },
+  SHIPYARD_OVERSIZED_GRACE_MS: { type: "number", kind: "int", default: 3000, min: 0, max: 2147483647, category: "debug", description: "Continuous oversize time in milliseconds before a shipyard rejects a design." },
 };
 
 // Public metadata is immutable, including nested choice lists.
@@ -282,8 +284,8 @@ for (const metadata of Object.values(SERVER_CONFIG_SCHEMA)) {
 }
 Object.freeze(SERVER_CONFIG_SCHEMA);
 
-/** Exact game source revision used to qualify the public settings schema. */
-export const SERVER_CONFIG_SCHEMA_SOURCE = 'e5a3b49d86943c4d618cea6512e28fa0b95901df';
+/** Exact game build used to qualify the public settings schema. */
+export const SERVER_CONFIG_SCHEMA_SOURCE = '0.305.11#20261012_094029';
 
 // ── Entry value ───────────────────────────────────────────────────────
 

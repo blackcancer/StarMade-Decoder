@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import { deflateRawSync } from 'node:zlib';
 import { assert } from 'chai';
+import { deepStrictEqual } from 'node:assert/strict';
 import AdmZip from 'adm-zip';
 import { BlueprintZip, createBlueprintZip } from '../../src/smd3/BlueprintZip.js';
 
@@ -164,8 +165,8 @@ describe('Blueprint ZIP — lossless resource carrier', () => {
       this.timeout(15000);
       const bytes = fs.readFileSync(file), zip = new BlueprintZip(bytes), entries = zip.getEntries(), independent = new AdmZip(bytes);
       assert.equal(entries.size, independent.getEntries().length);
-      for (const [name, value] of entries) if (value !== null) assert.deepEqual(value, independent.getEntry(name)!.getData(), name);
-      assert.deepEqual(zip.toBuffer(entries), bytes);
+      for (const [name, value] of entries) if (value !== null) deepStrictEqual(value, independent.getEntry(name)!.getData(), name);
+      deepStrictEqual(zip.toBuffer(entries), bytes);
     });
   }
 

@@ -62,8 +62,10 @@ import { DocumentPool, Tags, writeTo, readFrom, BlockConfig, BlockDefinition, Bl
   GeometryPool, streamGeometry, captureGeometry, diffGeometry, applyGeometry,
   streamSmd3, streamBlueprintFolder, streamSment } from 'starmade-decoder';
 registerAllFactories();
-assert.equal(Object.keys(SERVER_CONFIG_SCHEMA).length, 210);
-assert.equal(SERVER_CONFIG_SCHEMA_SOURCE, 'e5a3b49d86943c4d618cea6512e28fa0b95901df');
+assert.equal(Object.keys(SERVER_CONFIG_SCHEMA).length, 212);
+assert.equal(SERVER_CONFIG_SCHEMA.SHIPYARD_REFUSE_OVERSIZED_DESIGNS.default, true);
+assert.equal(SERVER_CONFIG_SCHEMA.SHIPYARD_OVERSIZED_GRACE_MS.default, 3000);
+assert.equal(SERVER_CONFIG_SCHEMA_SOURCE, '0.305.11#20261012_094029');
 assert.equal(SERVER_CONFIG_SCHEMA.SECTOR_SIZE.default, 5000);
 assert.deepEqual(SERVER_CONFIG_SCHEMA.DEFAULT_GAME_MODE.choices, ['SURVIVAL', 'CREATIVE']);
 assert.equal(parseChatLogLine('2026/09/23 - 22:29:11 [InitSysRev]: hello').kind, 'message');
@@ -100,6 +102,8 @@ assert.equal(config.getElementInfoById(5).block.hp, 100);
 const catalogue = BlockConfig.fromBlocks([BlockDefinition.create({id: 9, name: 'Consumer Custom', hp: 250})]);
 const reloadedCatalogue = BlockConfig.fromXml(catalogue.toXml(), new Map([['CUSTOM_BLOCK_9', 9]]));
 assert.equal(reloadedCatalogue.getById(9).hp, 250);
+assert.equal(config.resolveReference(9, catalogue).block, catalogue.getById(9));
+assert.equal(config.resolveReference(9).block, null);
 assert.match(catalogue.toBlockTypesProperties(), /=9/);
 const segment = new Segment(); segment.set(1, 2, 3, BlockState.create(9));
 const volume = BlockVolume.fromFiles([{...emptySmd3File(), segments: [segment.toData()]}], {config: catalogue});

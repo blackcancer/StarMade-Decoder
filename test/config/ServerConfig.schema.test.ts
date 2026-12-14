@@ -5,9 +5,25 @@ import { SERVER_CONFIG_SCHEMA, SERVER_CONFIG_SCHEMA_SOURCE, ServerConfig } from 
 const reference = JSON.parse(fs.readFileSync(new URL('../fixtures/server-config-reference.json', import.meta.url), 'utf8'));
 
 describe('ServerConfig — pinned current game contract', () => {
-  it('exposes exactly the 210 active settings and their complete reference metadata', () => {
+  it('reads and edits the 0.305.11 shipyard policy without changing older files implicitly', () => {
+    const old = 'WORLD = demo';
+    const cfg = ServerConfig.fromString(old);
+    const refuse = 'SHIPYARD_REFUSE_OVERSIZED_DESIGNS';
+    const grace = 'SHIPYARD_OVERSIZED_GRACE_MS';
+    assert.equal(cfg.get(refuse), true);
+    assert.equal(cfg.get(grace), 3000);
+    assert.equal(cfg.toString(), old);
+    const updated = ServerConfig.fromString(cfg.setMany({ [refuse]: false, [grace]: 0 }).toString());
+    assert.equal(updated.get(refuse), false);
+    assert.equal(updated.get(grace), 0);
+    assert.equal(updated.set(grace, 2147483647).get(grace), 2147483647);
+    for (const invalid of [-1, 0.5, 2147483648]) assert.throws(() => cfg.set(grace, invalid));
+    assert.throws(() => cfg.set(refuse, 1));
+  });
+
+  it('exposes exactly the 212 active settings and their complete reference metadata', () => {
     assert.equal(SERVER_CONFIG_SCHEMA_SOURCE, reference.source);
-    assert.equal(Object.keys(SERVER_CONFIG_SCHEMA).length, 210);
+    assert.equal(Object.keys(SERVER_CONFIG_SCHEMA).length, 212);
     assert.deepEqual(SERVER_CONFIG_SCHEMA, reference.entries);
     for (const [key, entry] of Object.entries(SERVER_CONFIG_SCHEMA)) {
       assert.ok(entry.description.trim(), `${key} needs an effect description`);

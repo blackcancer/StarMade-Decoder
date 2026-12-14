@@ -1,11 +1,13 @@
 /** @fileoverview Complete blueprint editing, independent byte fixtures and real inventory round trips. */
 import { BufferWriter } from '../../src/core/BufferWriter.js';
+import { registerAllFactories } from '../../src/serializable/Factories.js';
 import { Tags } from '../../src/core/TagBuilder.js';
 import { writeTo, readTagDocument } from '../../src/core/TagParser.js';
 import { ManagerContainer } from '../../src/objects/components/ManagerContainer.js';
 import { ThrustConfig } from '../../src/objects/components/PowerAndThrust.js';
 import { getSmbpmInternals, getRailChildInternals } from '../../src/smd3/SmbpmParser.js';
 import { assert } from 'chai';
+import { deepStrictEqual } from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -290,18 +292,24 @@ describe('BlueprintDocument', () => {
     assert.isEmpty(readBlueprintDocument(doc.toBuffer()).root.meta!.railChildren);
   });
 
-  it('preserves full real archives and every warehouse folder resource', function () {
-    this.timeout(120000);
-    for (const filename of ['Sobek Dreadnought 2025-jun-02.sment', 'firestorm class battlecruiser.sment']) {
+  for (const filename of ['Sobek Dreadnought 2025-jun-02.sment', 'firestorm class battlecruiser.sment']) {
+    it(`preserves every resource through an edit of ${filename}`, function () {
+      this.timeout(120000);
+      registerAllFactories();
       const original = fs.readFileSync(path.join('samples', filename));
       const doc = readBlueprintDocument(original);
-      assert.deepEqual(doc.toBuffer(), original, filename);
+      deepStrictEqual(doc.toBuffer(), original, filename);
       const before = doc.files; doc.root.header.boundingBox.minX -= 1;
       const after = readBlueprintDocument(doc.toBuffer()).files;
-      for (const [name, bytes] of before) if (name !== `${doc.root.name}/header.smbph`) assert.deepEqual(after.get(name), bytes, name);
-    }
+      for (const [name, bytes] of before) if (name !== `${doc.root.name}/header.smbph`) deepStrictEqual(after.get(name), bytes, name);
+    });
+  }
+
+  it('preserves every warehouse folder resource', function () {
+    this.timeout(120000);
+    registerAllFactories();
     const folder = 'samples/BASE_Warehouse_Station';
     const doc = readBlueprintFolderDocument(folder);
-    assert.deepEqual(doc.files, readBlueprintFiles(folder));
+    deepStrictEqual(doc.files, readBlueprintFiles(folder));
   });
 });

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.5.2 — 2026-12-14
+
+- Let `BlockConfig.resolveReference` use an optional earlier catalogue to identify retired blocks such as `LOCK_BOX` without changing the active definitions.
+- Recognize both new StarMade 0.305.11 shipyard settings and expose the [release build identifier](docs/SERVER_CONFIG_QUALIFICATION.md) through `SERVER_CONFIG_SCHEMA_SOURCE`.
+
 ## 2.5.1 — 2026-12-13
 
 - Read dense SMD3 v2 records in the SDK, streaming APIs and geometry workers. Validate alignment, compressed lengths and the exact 98,304-byte output.

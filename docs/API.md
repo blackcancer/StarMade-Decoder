@@ -1022,8 +1022,8 @@ Entry point for all StarMade installation paths.
 - `entries()` returns a detached map; `keys()` lists keys; `isKnown(key)` tests schema membership.
 - `set(key, value)` / `setMany(values)` return immutable edits, validating known-key types and rejecting writes to unknown schema keys. Unknown text read from a file remains retained.
 - `toString()` exports the file in memory; `save(config)` writes `server.cfg`.
-- `SERVER_CONFIG_SCHEMA` exposes the **210 active settings** from StarMade-Open
-  `e5a3b49d86943c4d618cea6512e28fa0b95901df`. Use
+- `SERVER_CONFIG_SCHEMA` exposes the **212 active settings** from StarMade
+  `0.305.11#20261012_094029`. Use
   `SERVER_CONFIG_SCHEMA_SOURCE` to identify the pinned game revision.
 - Each `ConfigEntryMeta` has `type` (`string`, `boolean`, `number`, `float`),
   `kind` (`string`, `boolean`, `int`, `long`, `float`, `enum`), `default`,
@@ -1070,13 +1070,36 @@ and StarMade-Open-inspired `BlockElementInfo` views.
 - `bc.getElementInfoById(id)` — element information by numeric block ID.
 - `bc.getElementInfoByName(name)` — element information by display name.
 - `bc.getElementInfoByTypeName(typeName)` — element information by BlockTypes key.
-- `bc.resolveReference(typeNameOrId)` — stable block reference with unresolved fallback.
+- `bc.resolveReference(typeNameOrId, legacy?: BlockConfig): BlockReference` — resolves the current catalogue first. See the 0.305.11 example below.
 - `bc.resolveIngredient(ingredient)` — recipe ingredient plus resolved block reference.
 
 `BlockElementInfo` groups data into `identity`, `render`, `logic`, `recipe`,
 `factory`, `collision`, `chamber`, and `classification` sections. This mirrors
 the shape of StarMade-Open `ElementInformation` while keeping the raw
 `BlockDefinition` available as `info.block`.
+
+**Reading older blueprints with StarMade 0.305.11**
+
+The stock catalogue dropped `LOCK_BOX` (ID 177). To label old blocks, pass an
+earlier catalogue explicitly. Both arguments below are independent installations.
+
+```ts
+import { BlockConfig, SMToolConfig } from 'starmade-decoder';
+
+const loadBlocks = (starmadeDir: string) =>
+  BlockConfig.load(SMToolConfig.fromData({ starmadeDir, worldDir: 'world0' }));
+const current = loadBlocks('/srv/StarMade');
+const previous = loadBlocks('/snapshots/StarMade-0.304.7');
+const ref = current.resolveReference(177, previous);
+console.log(ref.id, ref.name); // 177, Lock Box with the stock catalogues
+```
+
+A current definition always wins. If the ID or XML key of the older definition
+has been reused, an unresolved lookup stays unresolved (`block === null`).
+Without a second catalogue, an unknown numeric ID retains its `block#177`-style
+label. This display lookup never installs a block, rewrites geometry or changes
+what gets saved. Keep existing SMBPM `lockBoxPoints` when editing older metadata.
+The SDK cannot guarantee that a newer game will accept a retired block.
 
 **Mutate (return new `BlockConfig`):**
 

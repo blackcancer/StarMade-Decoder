@@ -12,6 +12,7 @@
 import fs from 'fs';
 import path from 'path';
 import { assert } from 'chai';
+import { deepStrictEqual } from 'node:assert/strict';
 import { registerAllFactories } from '../../src/serializable/Factories.js';
 import { readFrom, writeTo } from '../../src/core/TagParser.js';
 import { Tags, StructBuilder } from '../../src/core/TagBuilder.js';
@@ -539,7 +540,7 @@ describe('SmbpmWriter — .smbpm encoding', function () {
         const encoded = writeSmbpm(m1);
         const m2 = parseSmbpm(encoded);
         assert.equal(m2.metaVersion, m1.metaVersion);
-        assert.deepEqual(encoded, data, file);
+        deepStrictEqual(encoded, data, file);
         ok++;
       } catch (e) {
         fail++;

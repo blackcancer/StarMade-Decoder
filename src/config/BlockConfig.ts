@@ -1713,9 +1713,19 @@ export class BlockConfig {
    */
   [Symbol.iterator](): IterableIterator<BlockDefinition> { return this._byId.values(); }
 
-  /** Resolves an XML BlockTypes key or numeric id to a stable block reference. */
-  resolveReference(typeNameOrId: string | number): BlockReference {
-    return createBlockReference(this, typeNameOrId);
+  /**
+   * Resolves a block against this catalogue first. An optional older catalogue
+   * can identify retired blocks (such as LOCK_BOX before 0.305.11) for display.
+   * Neither the ID nor the XML key may have been reassigned locally.
+   * This lookup never adds a legacy definition to the writable catalogue.
+   */
+  resolveReference(typeNameOrId: string | number, legacy?: BlockConfig): BlockReference {
+    const current = createBlockReference(this, typeNameOrId);
+    if (!legacy || current.block) return current;
+    const candidate = createBlockReference(legacy, typeNameOrId);
+    const block = candidate.block;
+    if (!block || this.getById(block.id) || this.getByTypeName(block.xmlTypeName)) return current;
+    return candidate;
   }
 
   /** Resolves a parsed ingredient to a stable block reference with count. */

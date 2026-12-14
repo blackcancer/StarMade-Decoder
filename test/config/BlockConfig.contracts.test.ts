@@ -25,6 +25,26 @@ describe('Block configuration contracts — persistence and metadata', () => {
   });
   afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
 
+  it('resolves retired 0.305.11 blocks only from an explicit, unambiguous earlier catalogue', () => {
+    const current = BlockConfig.fromXml(xml, new Map([['HULL', 5]]));
+    const legacy = BlockConfig.fromXml(xml.replace('HULL', 'LOCK_BOX').replace('Hull', 'Lock Box'),
+      new Map([['LOCK_BOX', 177]]));
+    const box = legacy.getById(177)!;
+    for (const key of [177, '177', ' lock_box ']) {
+      assert.isNull(current.resolveReference(key).block);
+      assert.strictEqual(current.resolveReference(key, legacy).block, box);
+    }
+    assert.isNull(current.resolveReference(178, legacy).block);
+    assert.isUndefined(current.getById(177));
+    assert.notInclude(current.toBlockTypesProperties(), 'LOCK_BOX');
+    const reusedId = BlockConfig.fromXml(xml, new Map([['HULL', 177]]));
+    assert.strictEqual(reusedId.resolveReference(177, legacy).block, reusedId.getById(177));
+    assert.isNull(reusedId.resolveReference('LOCK_BOX', legacy).block);
+    const reusedName = BlockConfig.fromXml(xml.replace('HULL', 'LOCK_BOX'), new Map([['LOCK_BOX', 5]]));
+    assert.isNull(reusedName.resolveReference(177, legacy).block);
+    assert.strictEqual(reusedName.resolveReference('LOCK_BOX', legacy).block, reusedName.getById(5));
+  });
+
   it('loads mappings and custom overrides with deterministic precedence', () => {
     fs.writeFileSync(path.join(config.paths.dataConfig, 'BlockConfig.xml'), xml);
     assert.equal(BlockConfig.load(config).size, 0);

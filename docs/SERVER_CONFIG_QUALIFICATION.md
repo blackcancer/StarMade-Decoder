@@ -1,8 +1,40 @@
-# Server configuration schema qualification — 2.0.3 — 2026-09-23
+# Server configuration compatibility
+
+## StarMade 0.305.11, build 20261012_094029
+
+The dedicated server wrote 212 settings after loading a 0.304.7 world.
+All 210 previous names remain available. The two additions were checked
+against the game defaults and its value types. Both are in the debug group.
+
+| Key | Type | Default | Accepted values |
+| --- | --- | --- | --- |
+| `SHIPYARD_REFUSE_OVERSIZED_DESIGNS` | Boolean | true | true or false |
+| `SHIPYARD_OVERSIZED_GRACE_MS` | Integer | 3000 | 0 through 2147483647 |
+
+The delay measures continuous time over the build volume before rejection.
+Reading an old file returns the new defaults without inserting lines.
+Use `set` or `setMany` to persist an explicit choice.
+`SERVER_CONFIG_SCHEMA_SOURCE` now identifies the released build as
+`0.305.11#20261012_094029`. Consumers should treat it as an opaque string.
+
+The integration suite accepts a private installation via `STARMADE_TEST_DIR`.
+After enabling the serializable factories, the compatibility check round-tripped
+442 world documents byte for byte and decoded six SMD3 regions. The catalog,
+faction and simulation checks used a saved world with three catalog entries.
+These checks do not qualify multiplayer catalog tag synchronization.
+
+The full run with installation tests enabled passed 1,689 tests. The
+per-file gate covered all 32,464 lines and 10,682 branches in 148 modules.
+The independent wire, database, geometry, blueprint, skin and template
+checks passed, as did the isolated package consumer. The two large
+blueprints and the warehouse fixture now run independently. Native strict
+buffer comparisons retain the full byte checks under the original timeouts.
+
+## Historical baseline for Decoder 2.0.3 (2026-09-23)
 
 Reference: the read-only StarMade-Open checkout at
 `e5a3b49d86943c4d618cea6512e28fa0b95901df`. The public
-`SERVER_CONFIG_SCHEMA_SOURCE` constant pins that revision for consumers.
+`SERVER_CONFIG_SCHEMA_SOURCE` constant pinned that revision for consumers.
 
 The game enum has **210 active keys**. The previous SDK had 196: 24 current keys
 were absent and 10 keys were obsolete. All 210 keys are now in the active SDK

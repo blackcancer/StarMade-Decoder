@@ -1,5 +1,5 @@
 {
-  "source": "e5a3b49d86943c4d618cea6512e28fa0b95901df",
+  "source": "0.305.11#20261012_094029",
   "entries": {
     "WORLD": {
       "type": "string",
@@ -2044,6 +2044,26 @@
       "min": 1,
       "max": 2147483647,
       "kind": "int"
+    },
+    "SHIPYARD_REFUSE_OVERSIZED_DESIGNS": {
+      "type": "boolean",
+      "kind": "boolean",
+      "default": true,
+      "choices": [
+        false,
+        true
+      ],
+      "category": "debug",
+      "description": "Unload designs that exceed the shipyard build volume."
+    },
+    "SHIPYARD_OVERSIZED_GRACE_MS": {
+      "type": "number",
+      "kind": "int",
+      "default": 3000,
+      "min": 0,
+      "max": 2147483647,
+      "category": "debug",
+      "description": "Continuous oversize time in milliseconds before a shipyard rejects a design."
     }
   }
 }
