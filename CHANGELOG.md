@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.5.4 — 2026-12-16
+
+- Add [catalogue-aware orientation checks](docs/API.md#smd3-orientation-checks) with `Smd3OrientationContext.load(config)` and `fromCatalogue(definitions)`. Existing decoding defaults and `v2Styles` remain supported.
+- Inspect stored and migrated indices with `decodeSmd3Orientation` and `inspectSmd3Orientation` for SMD3 v2–7. Report ambiguous v2 cells with `onOrientationIssue` or reject them with `strictOrientations`, including on geometry cache hits.
+- Verify both activation states and all orientation bit patterns across readers, workers and caches. [Local validation](docs/geometry.md#orientation-validation-on-local-data) covers 8,660 segments. IDs 287, 288 and 289 still need matching historical definitions.
+
 ## 2.5.3 — 2026-12-16
 
 - Add [read-only historical block lookup](docs/API.md#historical-block-catalogue) with `BlockConfig.loadWithHistory(config)` and `current.withHistory(previous)`. Installed and custom definitions take priority.

@@ -1,4 +1,5 @@
 /** @fileoverview Reusable bounded workers with exclusive stream ownership. */
+import { checkOrientations, orientationStyles } from './Smd3Orientation.js';
 import { Worker } from 'node:worker_threads';
 import { DecodeError, boundedInteger, type DecodeDiagnostic } from '../core/DecodeError.js';
 import type { decodeSmd3RecordWords, Smd3ParseOptions } from './Smd3Parser.js';
@@ -42,7 +43,11 @@ export class GeometryPool {
     }
     const thread = worker;
     if (thread.listenerCount('message')) throw new DecodeError('E_CONFLICT', 'Worker lane busy');
-    return new Promise((resolve, reject) => {
+    const wire = {
+      v2Styles: orientationStyles(options), sideNormals: options.sideNormals,
+      legacyV7ZlibBigEndian: options.legacyV7ZlibBigEndian,
+    };
+    const grid = await new Promise<Grid>((resolve, reject) => {
       const cleanup = () => {
         thread.off('message', receive);
         thread.off('error', fail);
@@ -62,8 +67,10 @@ export class GeometryPool {
       thread.once('message', receive);
       thread.once('error', fail);
       thread.once('exit', fail);
-      thread.postMessage({ bytes, options }, [bytes]);
+      thread.postMessage({ bytes, options: wire }, [bytes]);
     });
+    checkOrientations(grid, options);
+    return grid;
   }
 
   /** Terminates all workers, rejecting outstanding requests. */

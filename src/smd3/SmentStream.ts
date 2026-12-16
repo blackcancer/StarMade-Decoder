@@ -151,7 +151,7 @@ export async function* streamSment(filename: string,
         try {
           const source = entry.size > maxBuffered ? (temporary = await spoolRegion(zip, entry, options.signal)) :
             (await zip.read(regionPath))!;
-          for await (const event of streamSmd3(source, { ...options.segmentOptions,
+          for await (const event of streamSmd3(source, { ...options.segmentOptions, regionPath,
             mode: context.mode, maxBlocks: context.maxBlocks, signal: options.signal })) {
           if (event.kind === 'segment') {
             if ((segments + 1) * BLOCK_COUNT > context.maxBlocks) throw new DecodeError('E_LIMIT', 'Blueprint block budget exceeded');
@@ -163,7 +163,7 @@ export async function* streamSment(filename: string,
               diagnostics.push(...event.diagnostics.map(diagnostic => ({ ...diagnostic, path: regionPath })));
             } else {
               const diagnostic = event.diagnostics[0]!;
-              throw new DecodeError(diagnostic.code, diagnostic.message, { path: regionPath });
+              throw new DecodeError(diagnostic.code, diagnostic.message, { ...diagnostic, path: regionPath });
             }
           }
           else if (event.status === 'cancelled') {

@@ -1431,6 +1431,77 @@ const resources = current.resourcesToBytes(); // 16 bytes
 
 For the opt-in `streamGeometry`, `GeometryPool`, `GeometrySelection`, `SegmentCache`, `captureGeometry`, `diffGeometry` and `applyGeometry` APIs, see the [geometry contract and measurements](geometry.md).
 
+### SMD3 orientation checks
+
+Version 2.5.4 adds an opt-in check for ambiguous v2 orientations.
+Load the catalogue once per installation or use
+`Smd3OrientationContext.fromCatalogue(definitions)` with an iterable of
+`{ id: number, blockStyle: number }` matching the source. Loading uses
+`BlockConfig.loadWithHistory` including local overrides and available
+historical definitions. Rebuild the snapshot after catalogue changes.
+
+```ts
+import {
+  SMToolConfig, Smd3OrientationContext, streamGeometry,
+  decodeSmd3Orientation, inspectSmd3Orientation, type Smd3OrientationIssue,
+} from 'starmade-decoder'
+
+const config = SMToolConfig.fromData({ starmadeDir: '/srv/StarMade' })
+const orientationContext = Smd3OrientationContext.load(config)
+const segmentOptions = {
+  orientationContext,
+  strictOrientations: true,
+  onOrientationIssue(issue: Smd3OrientationIssue) {
+    console.warn(issue.regionPath, issue.type, issue.x, issue.y, issue.z, issue.reason)
+  },
+}
+const source = '/srv/StarMade/blueprints/Example'
+for await (const event of streamGeometry(source, { segmentOptions })) {
+  if (event.kind === 'end' && event.status !== 'complete') {
+    throw new Error('Incomplete geometry: ' + event.status)
+  }
+  if (event.kind !== 'segment') continue
+  const index = event.words.findIndex(word => (word & 8191) !== 0)
+  if (index < 0) continue
+  const cell = inspectSmd3Orientation(event.words[index], event.version, segmentOptions)
+  console.log(cell.type, cell.rawOrientation, cell.orientation)
+}
+const angle = decodeSmd3Orientation(0x3b212e, 2, segmentOptions)
+```
+
+- Pass these options directly to region readers and under `segmentOptions`
+  to blueprint and geometry readers. No automatic filesystem access occurs
+  during parsing. A context takes precedence over `v2Styles`. Legacy tables
+  cannot distinguish style 0 from an absent entry, so checks conservatively
+  report zero entries as unknown. Existing decoding defaults are unchanged.
+- Only inactive, non-air v2 cells can require the complement. Without a
+  reliable style the decoder keeps the stored nibble and optionally calls
+  `onOrientationIssue` once per affected cell on the caller thread, including
+  on cache hits. Reasons are `missing-catalogue`, `unknown-type` and
+  `unsupported-style`. Issues include the fields below, the x-fastest grid
+  index, entity-local core-relative x/y/z and an optional region path.
+  Aggregate counts in the callback to bound memory.
+- `strictOrientations` defaults to false. When enabled the first ambiguity
+  raises `E_UNSUPPORTED` after notification. Recovery mode can omit the
+  affected segment and mark the result incomplete. Check stream terminal
+  status even when some segments were delivered. Selection checks only
+  decoded and delivered regions. A wrong but complete catalogue cannot be
+  detected by this check.
+- `decodeSmd3Orientation(raw, version, options?)` accepts an unsigned
+  original numeric word (24 bits through v6, 32 bits for v7).
+  `inspectSmd3Orientation(word, version, options?)` accepts an unedited
+  canonical SDK word and reverses the migration using the **same catalogue**
+  as the reader. Both return `Smd3Orientation` with `type`, `version`,
+  `active`, `rawOrientation`, `orientation` and optional `reason`.
+  Standalone helpers report ambiguity in the return value or throw in strict
+  mode. They have no location callback. Use the record version, even in a
+  region containing several versions. Keep original bytes for lossless edits.
+- The dense test matrix covers both activation states, styles 0–6, every
+  4-bit v2 orientation and every 5-bit v3–7 value. Versions 3–6 read bits
+  19–23 and v7 reads bits 21–25. Values 24–31 are preserved. Mapping indices
+  to rotations remains the renderer's responsibility. The supported record
+  representations are unchanged.
+
 ### Historical dense SMD3 v2 records
 
 Available since 2.5.1. This concerns version **2 inside

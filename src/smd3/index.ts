@@ -10,6 +10,8 @@
 /**
  * Public exports for the smd3 module.
  */
+export { Smd3OrientationContext, decodeSmd3Orientation, inspectSmd3Orientation } from './Smd3Orientation.js';
+export type { Smd3Orientation, Smd3OrientationOptions, Smd3OrientationIssue, Smd3OrientationReason } from './Smd3Orientation.js';
 export {
   parseSmd3,
   createSmd3V2Styles,

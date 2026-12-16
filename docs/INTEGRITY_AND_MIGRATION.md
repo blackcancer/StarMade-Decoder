@@ -158,6 +158,9 @@ caller control.
 For [dense SMD3 v2 records](API.md#historical-dense-smd3-v2-records), supply
 `createSmd3V2Styles(catalogue)` as `segmentOptions.v2Styles` to blueprint loaders
 for historical angle and rail orientations. Available since 2.5.1.
+Version 2.5.4 also provides [SMD3 orientation checks](API.md#smd3-orientation-checks).
+Use `segmentOptions.orientationContext = Smd3OrientationContext.load(config)`
+to include historical definitions, inspect raw angles and flag unresolved IDs.
 
 ## Explicit migration of old SDK v7 files
 

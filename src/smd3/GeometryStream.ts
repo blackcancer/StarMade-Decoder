@@ -1,4 +1,5 @@
 /** @fileoverview Demand-driven, renderer-independent SMD3 scheduling and binary delivery. */
+import { checkOrientations, orientationStyles } from './Smd3Orientation.js';
 import { createTagFactories } from '../serializable/Factories.js';
 import { constants, promises as fs } from 'node:fs';
 import path from 'node:path';
@@ -54,7 +55,7 @@ export interface GeometryOptions extends Pick<
   workingBytes?: number;
   segmentOptions?: Pick<
     NonNullable<BlueprintStreamOptions['segmentOptions']>,
-    'legacyV7ZlibBigEndian' | 'sideNormals' | 'v2Styles'
+    'legacyV7ZlibBigEndian' | 'sideNormals' | 'v2Styles' | 'orientationContext' | 'strictOrientations' | 'onOrientationIssue'
   >;
   onProgress?: (progress: { segments: number; skipped: number; pending: number }) => void;
 }
@@ -194,7 +195,9 @@ export async function* streamGeometry(
       legacyV7ZlibBigEndian: options.segmentOptions?.legacyV7ZlibBigEndian === true,
     };
     const settings = JSON.stringify(decode);
-    const v2Styles = options.segmentOptions?.v2Styles?.slice(0, 2048);
+    const policyOptions = { ...options.segmentOptions };
+    const v2Styles = orientationStyles(policyOptions)?.slice(0, 2048);
+    policyOptions.v2Styles = v2Styles;
     const legacy = { ...decode, v2Styles };
     const legacySettings = settings + ':v2:' + Buffer.from(v2Styles ?? []).toString('base64');
     const filename = path.resolve(source);
@@ -294,6 +297,7 @@ export async function* streamGeometry(
         const result = results[index];
         if (result.status === 'rejected') throw result.reason;
         const { slot, headerVersion, entityPath, regionPath } = job;
+        checkOrientations(result.value, { ...policyOptions, regionPath });
         segments++;
         options.onProgress?.({ segments, skipped, pending: pending.length - cursor + batch.length - index - 1 });
         yield { kind: 'segment', slot, headerVersion, entityPath, regionPath, ...result.value };

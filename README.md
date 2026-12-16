@@ -10,7 +10,7 @@ with defaults, bounds or choices and effect descriptions for configuration tools
 For older blueprints, SDK 2.5.3 adds a [read-only historical block catalogue](docs/API.md#historical-block-catalogue)
 with `BlockConfig.loadWithHistory(config)`. It uses local backup definitions when available.
 
-The **2.5.3 SDK** provides dedicated models for every supported format family,
+The **2.5.4 SDK** provides dedicated models for every supported format family,
 including auxiliary files, configuration, entities, inventories and blueprints.
 Models validate stored values, retain opaque data and expose caller-selected limits.
 See the [format matrix](docs/FORMAT_MODELS.md#coverage-of-supported-formats) for
@@ -37,6 +37,9 @@ and the [2.4.0 performance measurements](docs/PERFORMANCE_PARITY.md).
 For [dense SMD3 v2 records](docs/API.md#historical-dense-smd3-v2-records), supply
 `createSmd3V2Styles(catalogue)` as `segmentOptions.v2Styles` to blueprint loaders
 for historical angle and rail orientations. Available since 2.5.1.
+Version 2.5.4 also provides [SMD3 orientation checks](docs/API.md#smd3-orientation-checks).
+Use `segmentOptions.orientationContext = Smd3OrientationContext.load(config)`
+to include historical definitions, inspect raw angles and flag unresolved IDs.
 
 ## Features
 
@@ -77,10 +80,10 @@ project's `package.json`.
 
 ### npm
 
-Install the public package from [npmjs.com](https://www.npmjs.com/package/starmade-decoder/v/2.5.3).
+Install the public package from [npmjs.com](https://www.npmjs.com/package/starmade-decoder/v/2.5.4).
 
 ```sh
-npm install starmade-decoder@2.5.3
+npm install starmade-decoder@2.5.4
 ```
 
 ### GitHub Packages
@@ -93,7 +96,7 @@ packages continue to use your default registry. [GitHub registry authentication]
 
 ```sh
 npm login --scope=@blackcancer --registry=https://npm.pkg.github.com --auth-type=legacy
-npm install @blackcancer/starmade-decoder@2.5.3
+npm install @blackcancer/starmade-decoder@2.5.4
 ```
 
 Use the module name you installed in your imports. The SDK examples use
@@ -101,11 +104,11 @@ Use the module name you installed in your imports. The SDK examples use
 Both installs provide the `starmade-decoder` command. Run
 `npm exec -- starmade-decoder --help` from your project.
 
-The [2.5.3 release](https://github.com/blackcancer/StarMade-Decoder/releases/tag/v2.5.3)
+The [2.5.4 release](https://github.com/blackcancer/StarMade-Decoder/releases/tag/v2.5.4)
 also provides an installable archive.
 
 ```sh
-npm install https://github.com/blackcancer/StarMade-Decoder/releases/download/v2.5.3/starmade-decoder-2.5.3.tgz
+npm install https://github.com/blackcancer/StarMade-Decoder/releases/download/v2.5.4/starmade-decoder-2.5.4.tgz
 ```
 
 ## Build from source

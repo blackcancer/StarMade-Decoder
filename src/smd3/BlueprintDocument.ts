@@ -145,7 +145,7 @@ export class BlueprintDocument {
       const regionSources = new Map<Smd3File, RegionSource>();
       for (const name of regions.get(p) ?? []) {
         const bytes = this.original.get(name);
-        const document = new Smd3Document(bytes!, { ...options.segmentOptions, maxBlocks: context.maxBlocks - blocks });
+        const document = new Smd3Document(bytes!, { ...options.segmentOptions, regionPath: name, maxBlocks: context.maxBlocks - blocks });
         blocks += document.file.usedSlots * BLOCK_COUNT;
         regionSources.set(document.file, { path: name, document });
       }

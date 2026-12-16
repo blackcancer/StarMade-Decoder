@@ -58,6 +58,7 @@ import { DocumentPool, Tags, writeTo, readFrom, BlockConfig, BlockDefinition, Bl
   Inventory, ItemStack, describeMetaObject, ManagerContainer, parseSment, emptySegment, emptySmd3File, writeSmd3, parseSmd3,
   BlueprintTemplate, parseSmtpl, writeSmtpl, FleetCommandObject, StarSystem, TradePricesObject,
   ServerConfig, SERVER_CONFIG_SCHEMA, SERVER_CONFIG_SCHEMA_SOURCE, ChatLogReader, parseChatLogLine,
+  Smd3OrientationContext, decodeSmd3Orientation, inspectSmd3Orientation,
   Smd3Document, readBlueprintDocument, readBlueprintFolderDocument, writeSment, writeBlueprintFolder,
   GeometryPool, streamGeometry, captureGeometry, diffGeometry, applyGeometry,
   streamSmd3, streamBlueprintFolder, streamSment } from 'starmade-decoder';
@@ -109,6 +110,9 @@ assert.equal(display.resolveReference(9).status, 'retired');
 assert.equal(display.getElementInfoById(9).identity.name, 'Consumer Custom');
 assert.equal(config.getById(9), undefined);
 assert.match(catalogue.toBlockTypesProperties(), /=9/);
+const orientationContext = Smd3OrientationContext.fromCatalogue(display);
+const cell = decodeSmd3Orientation(9, 2, { orientationContext });
+assert.deepEqual(inspectSmd3Orientation(9 + 1048576, 2, { orientationContext }), cell);
 const segment = new Segment(); segment.set(1, 2, 3, BlockState.create(9));
 const volume = BlockVolume.fromFiles([{...emptySmd3File(), segments: [segment.toData()]}], {config: catalogue});
 assert.equal(volume.blockAt({x: 1, y: 2, z: 3}).definition.name, 'Consumer Custom');
@@ -224,6 +228,7 @@ console.log('Isolated production consumer exercised V2 auxiliary/domain classes 
     ControlElementMapper, type ControlElementMapperOptions, type NPCRoute,
     SERVER_CONFIG_SCHEMA, SERVER_CONFIG_SCHEMA_SOURCE,
     type ConfigEntryMeta, type ConfigValueKind, type ConfigCategory,
+    Smd3OrientationContext, decodeSmd3Orientation, inspectSmd3Orientation, type Smd3OrientationIssue, type Smd3Orientation,
     streamSmd3, streamBlueprintFolder, streamSment,
     GeometryPool, GeometrySelection, SegmentCache, streamGeometry, captureGeometry, diffGeometry, applyGeometry,
     type GeometryOptions, type GeometryRevision, type GeometryUpdate,
@@ -233,6 +238,10 @@ const serverKind: ConfigValueKind = serverMeta.kind;
 const serverCategory: ConfigCategory = serverMeta.category;
 void serverKind; void serverCategory; void SERVER_CONFIG_SCHEMA_SOURCE;
 const options: Smd3ParseOptions = { mode: 'strict' };
+options.orientationContext = Smd3OrientationContext.fromCatalogue([]);
+options.onOrientationIssue = (issue: Smd3OrientationIssue) => void issue.reason;
+const orientation: Smd3Orientation = decodeSmd3Orientation(9, 2, options);
+void inspectSmd3Orientation(orientation.type, 3, options);
 async function compare(base: GeometryRevision, source: string): Promise<GeometryRevision | null> {
   const options: GeometryOptions = {pool:new GeometryPool(2),selection:new GeometrySelection(t=>t.origin?.x ?? 0),
     cache:new SegmentCache({directory:'cache',memoryBytes:0,diskBytes:1048576})};

@@ -196,11 +196,12 @@ export class BlueprintReadContext {
    * Decodes a region while sharing the archive-wide block budget.
    * @param data - Region bytes.
    * @param path - Relative entry path for diagnostics.
+   * @param regionPath - Logical region name shared by folder and archive readers.
    * @returns The region, including completeness flags in recovery mode.
    * @throws {DecodeError} For strict failures or block-budget exhaustion.
    */
-  readSegments(data: Buffer, path: string): Smd3File {
-    const file = parseSmd3(data, { ...this.options.segmentOptions, mode: this.mode, maxBlocks: this.maxBlocks - this.blocks });
+  readSegments(data: Buffer, path: string, regionPath = path): Smd3File {
+    const file = parseSmd3(data, { ...this.options.segmentOptions, regionPath, mode: this.mode, maxBlocks: this.maxBlocks - this.blocks });
     this.blocks += file.usedSlots * BLOCK_COUNT;
     if (this.blocks > this.maxBlocks) throw new DecodeError('E_LIMIT', 'Blueprint block budget exceeded');
     for (const d of file.diagnostics!) this.diagnostics.push({ ...d, path: `${path}:${d.path}` });

@@ -209,7 +209,7 @@ export async function* streamBlueprintFolder(folderPath: string,
           const stat = await fs.promises.lstat(filename);
           if (!stat.isFile() || stat.isSymbolicLink()) throw new DecodeError('E_FORMAT', 'Invalid segment file', { path: filename });
           context.chargeBytes(stat.size);
-          for await (const event of streamSmd3(filename, { ...options.segmentOptions,
+          for await (const event of streamSmd3(filename, { ...options.segmentOptions, regionPath,
             mode: context.mode, maxBlocks: context.maxBlocks, signal: options.signal })) {
             if (event.kind === 'segment') {
               if ((segments + 1) * BLOCK_COUNT > context.maxBlocks) throw new DecodeError('E_LIMIT', 'Blueprint block budget exceeded');
@@ -221,7 +221,7 @@ export async function* streamBlueprintFolder(folderPath: string,
                 diagnostics.push(...event.diagnostics.map(diagnostic => ({ ...diagnostic, path: regionPath })));
               } else {
                 const diagnostic = event.diagnostics[0]!;
-                throw new DecodeError(diagnostic.code, diagnostic.message, { path: regionPath });
+                throw new DecodeError(diagnostic.code, diagnostic.message, { ...diagnostic, path: regionPath });
               }
             }
             else if (event.status === 'cancelled') {

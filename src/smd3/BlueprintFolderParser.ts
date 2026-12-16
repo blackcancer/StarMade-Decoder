@@ -54,6 +54,8 @@ export function parseBlueprintFolder(folderPath: string, options: BlueprintParse
  * @param depth - Input value for the _parseEntityFolder operation.
  * @param offset - Input value for the _parseEntityFolder operation.
  * @param worldOffset - Input value for the _parseEntityFolder operation.
+ * @param context - Shared read budget and options.
+ * @param relative - Logical path from the blueprint root.
  * @returns The computed StarMade-Decoder value.
  */
 function _parseEntityFolder(
@@ -62,7 +64,7 @@ function _parseEntityFolder(
   depth: number,
   offset: BlueprintChildOffset,
   worldOffset: BlueprintChildOffset,
-  context: BlueprintReadContext
+  context: BlueprintReadContext, relative = name
 ): BlueprintEntity {
   context.enterEntity(depth);
   if (fs.lstatSync(folderPath).isSymbolicLink()) throw new DecodeError('E_FORMAT', 'Blueprint directory symlinks are not followed');
@@ -86,7 +88,7 @@ function _parseEntityFolder(
           context.chargeFile();
           throw new DecodeError('E_UNSUPPORTED', 'Unsupported legacy segment resource; explicit migration is required');
         }
-        return context.readSegments(readBoundedFile(filePath, context), filePath);
+        return context.readSegments(readBoundedFile(filePath, context), filePath, `${relative}/DATA/${f}`);
       }, null);
       if (file) segments.push(file);
     }
@@ -111,7 +113,7 @@ function _parseEntityFolder(
         depth + 1,
         childOffset,
         _addOffset(worldOffset, childOffset),
-        context
+        context, `${relative}/${childName}`
       ));
     }
   }

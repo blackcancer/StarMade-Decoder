@@ -43,6 +43,31 @@ declare function classifyBlockChange(before: number, after: number):
 For [dense SMD3 v2 records](API.md#historical-dense-smd3-v2-records), supply
 `createSmd3V2Styles(catalogue)` as `segmentOptions.v2Styles` to blueprint loaders
 for historical angle and rail orientations. Available since 2.5.1.
+Version 2.5.4 also provides [SMD3 orientation checks](API.md#smd3-orientation-checks).
+Use `segmentOptions.orientationContext = Smd3OrientationContext.load(config)`
+to include historical definitions, inspect raw angles and flag unresolved IDs.
+
+### Orientation validation on local data
+
+Strict streaming with the installation catalogue and historical fallback
+completed for these Trading Guild blueprints. Counts include docked children.
+
+| Blueprint | Segments | Occupied cells | Changed orientations vs. stored index |
+| --- | ---: | ---: | ---: |
+| B110-11 | 1 | 1,148 | 10 |
+| B150-18 | 6 | 4,585 | 33 |
+| B130-7 | 3 | 4,722 | 60 |
+| B190-21 | 27 | 42,840 | 0 |
+
+An independent numeric unpacker and the SDK produced matching SHA-256
+digests of canonical grids in 848 regions from the installation and sample
+archives/folders (6,253 v2, 278 v3 and 2,129 v6 segments). The v2 complement
+changed 10,859 style-2 and 256 style-6 indices. Both readers retained the raw
+index for ambiguous cases. The SDK reported 342 inactive cells lacking a
+known style even with history (IDs 287, 288 and 289). Matching bytes cannot
+establish their intended rotation. Use a matching historical catalogue to
+resolve them. The v4, v5 and v7 orientation checks used synthetic vectors.
+These checks cover decoding, not rendered mesh transforms.
 
 ## Loading into a renderer
 

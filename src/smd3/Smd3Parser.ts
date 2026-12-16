@@ -17,6 +17,7 @@
  * @version 1.5.0
  */
 import os from 'node:os';
+import { checkOrientations, orientationStyles, usesComplement, type Smd3OrientationOptions } from './Smd3Orientation.js';
 import { inflateSync } from 'node:zlib';
 import { decodeLz4Block } from './Lz4Block.js';
 import { DecodeError, boundedInteger, reportDecodeFailure } from '../core/DecodeError.js';
@@ -55,7 +56,7 @@ export interface BlockData {
   type: number;
   /** Canonical health byte, 0..127. Dense v2 health saturates at 127. */
   hp: number;
-  /** Canonical orientation, 0..31. Supply v2Styles for historical shape migration. */
+  /** Canonical orientation, 0..31. Supply orientationContext or v2Styles for historical shape migration. */
   orientation: number;
   /** Canonical activation bit, inverted from storage for dense v2. */
   active: boolean;
@@ -83,13 +84,11 @@ export interface Smd3File {
   diagnostics?: DecodeDiagnostic[];
 }
 /** Per-operation budgets; zero budgets are allowed and reject non-empty input. */
-export interface Smd3ParseOptions {
+export interface Smd3ParseOptions extends Smd3OrientationOptions {
   mode?: 'strict' | 'recover';
   maxInputBytes?: number;
   maxBlocks?: number;
   sideNormals?: IcoSideNormals;
-  /** Snapshot from createSmd3V2Styles. Without a known style the four stored orientation bits are retained. */
-  v2Styles?: Uint8Array;
   /** Explicit migration aid for v7 files written by SDK <=1.4.0; never auto-detected. */
   legacyV7ZlibBigEndian?: boolean;
 }
@@ -135,7 +134,7 @@ export function parseSmd3(data: Buffer | Uint8Array, options: Smd3ParseOptions =
       decodedBlocks += BLOCK_COUNT;
       if (decodedBlocks > maxBlocks) throw new DecodeError('E_LIMIT', 'SMD3 decoded block budget exceeded', { offset: absPos });
       // A bounded slice prevents a malformed payload from reading the next sector.
-      segments.push(parseSegment(buf.subarray(absPos, absPos + rawSize), normals, options.legacyV7ZlibBigEndian === true, options.v2Styles));
+      segments.push(parseSegment(buf.subarray(absPos, absPos + rawSize), normals, options));
     } catch (error) {
       reportDecodeFailure(error, mode, diagnostics, { offset: absPos, path: `segment[${i}]` });
     }
@@ -147,13 +146,12 @@ export function parseSmd3(data: Buffer | Uint8Array, options: Smd3ParseOptions =
  * Decodes a single record already bounded by its region table entry.
  * @param b - Exactly the declared record bytes (may include sector padding).
  * @param normals - Optional caller-provided geometry context.
- * @param legacyBE - Explicit opt-in for the historical SDK's incorrect v7 byte order.
- * @param styles - Optional v2 block style table indexed by type.
+ * @param options - Wire layout and orientation settings.
  * @returns One complete segment.
  * @throws {DecodeError} For an unsupported representation or invalid record.
  */
-function parseSegment(b: Buffer, normals: IcoSideNormals | undefined, legacyBE: boolean, styles?: Uint8Array): SegmentData {
-  const compact = parseSegmentWords(b, normals, legacyBE, styles);
+function parseSegment(b: Buffer, normals: IcoSideNormals | undefined, options: Smd3ParseOptions): SegmentData {
+  const compact = parseSegmentWords(b, normals, options);
   const blocks = Array.from(compact.words, decodeBlockWord);
   return { x: compact.x, y: compact.y, z: compact.z,
     lastChanged: compact.lastChanged, version: compact.version, blocks,
@@ -161,8 +159,9 @@ function parseSegment(b: Buffer, normals: IcoSideNormals | undefined, legacyBE: 
 }
 
 /** Decodes all on-disk representations directly to canonical block words. */
-function parseSegmentWords(b: Buffer, normals: IcoSideNormals | undefined, legacyBE: boolean, styles?: Uint8Array, nativeWords?: Buffer):
+function parseSegmentWords(b: Buffer, normals: IcoSideNormals | undefined, options: Smd3ParseOptions, nativeWords?: Buffer):
   Omit<SegmentData, 'blocks'> & { words: Uint32Array } {
+  const legacyBE = options.legacyV7ZlibBigEndian === true;
   const need = (size: number): void => {
     if (!Number.isSafeInteger(size) || size < 0 || size > b.length) throw new DecodeError('E_TRUNCATED', 'Segment payload exceeds its declared size');
   };
@@ -176,6 +175,7 @@ function parseSegmentWords(b: Buffer, normals: IcoSideNormals | undefined, legac
   let words: Uint32Array;
   let blockCount = 0;
   if (version === 2) {
+    const styles = orientationStyles(options);
     if (dataByte !== DATA_AVAILABLE) throw new DecodeError('E_UNSUPPORTED', 'Only dense v2 SMD3 records are supported');
     need(26);
     if ((x | y | z) & 31) throw new DecodeError('E_FORMAT', 'Unaligned v2 segment coordinates');
@@ -196,6 +196,7 @@ function parseSegmentWords(b: Buffer, normals: IcoSideNormals | undefined, legac
       words[i] = migrateV2(raw, styles);
       blockCount += Number((raw & 0x7ff) !== 0);
     }
+    checkOrientations({version,x,y,z,words},options);
   } else if (dataByte === DATA_EMPTY) {
     words = new Uint32Array(BLOCK_COUNT);
   } else if (dataByte === DATA_SINGLE || dataByte === DATA_SINGLE_SIDE_EDGE) {
@@ -316,7 +317,7 @@ function migrateV2(raw: number, styles?: Uint8Array): number {
   const inactive = (raw >>> 19) & 1;
   const style = styles?.[type];
   const nibble = raw >>> 20;
-  const orientation = style === 2 || style === 4 || style === 5 || style === 6
+  const orientation = usesComplement(style)
     ? (nibble + inactive * 16) % 24 : nibble;
   return type | (hp << 13) | ((1 - inactive) << 20) | (orientation << 21);
 }
@@ -333,7 +334,7 @@ export function decodeSmd3V2Word(raw: number, styles?: Uint8Array): BlockData & 
 export function decodeSmd3RecordWords(record: Buffer, options: Smd3ParseOptions = {}, nativeWords?: Buffer):
   Omit<SegmentData, 'blocks'> & { words: Uint32Array } {
   const normals = options.sideNormals ? normalizeIcoSideNormals(options.sideNormals) : undefined;
-  return parseSegmentWords(record, normals, options.legacyV7ZlibBigEndian === true, options.v2Styles, nativeWords);
+  return parseSegmentWords(record, normals, options, nativeWords);
 }
 
 /**
