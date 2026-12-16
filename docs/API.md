@@ -1078,7 +1078,71 @@ and StarMade-Open-inspired `BlockElementInfo` views.
 the shape of StarMade-Open `ElementInformation` while keeping the raw
 `BlockDefinition` available as `info.block`.
 
-**Reading older blueprints with StarMade 0.305.11**
+#### Historical block catalogue
+
+Use `BlockConfig.loadWithHistory(config: SMToolConfig): BlockCatalogue` to
+inspect old saves and blueprints. Load this view once per installation revision.
+It reads the normal vanilla and custom definitions first, then consults the
+optional `data/config/BACKUP/BlockConfig.xml` with the installed
+`BlockTypes.properties`. Without a backup, current definitions remain available.
+If you already have both catalogues, use `current.withHistory(previous)`.
+
+```ts
+import { BlockConfig, SMToolConfig, createSmd3V2Styles } from 'starmade-decoder';
+
+const game = SMToolConfig.fromData({ starmadeDir: '/srv/StarMade' });
+const display = BlockConfig.loadWithHistory(game);
+const segmentOptions = { v2Styles: createSmd3V2Styles(display) };
+const ref = display.resolveReference(423);
+const info = display.getElementInfoById(423);
+console.log(ref.status, ref.typeName, ref.name, info?.render.textureIds);
+```
+
+Pass `segmentOptions` to `streamGeometry` and use the same display catalogue
+for lookups. For a blueprint document, `document.model(display)` also accepts
+this view. Iteration yields each resolved definition once. `getById`,
+`getByTypeName` and `getElementInfoById` return `undefined` for missing definitions.
+
+`resolveReference(idOrKey: number | string): BlockResolution` returns the usual
+`BlockReference` fields plus a status.
+
+| Status | Meaning |
+| --- | --- |
+| `active` | Current vanilla or custom definition |
+| `deprecated` | Current definition marked deprecated |
+| `retired` | Definition found only in the historical catalogue |
+| `unknown` | No usable definition. The original numeric ID and any known properties key remain available. The block is null. |
+
+Current definitions win on ID or key conflicts. The stock aliases cover
+`DAMAGE_PULSE_COMPUTER_0` and `DAMAGE_PULSE_MODULE_0` (416–417), and the
+hyphenated `PUNCH-THROUGH_EFFECT_COMPUTER` and `PUNCH-THROUGH_EFFECT_MODULE`
+(422–423). The reference reports the installed key when known. The block keeps
+its source XML spelling. A properties-only key such as `CHAIR` (287) cannot
+supply an appearance. Historical texture indices refer to the older artwork.
+Current assets may differ or be missing. Linked element metadata resolves against
+the current catalogue.
+
+Use `BlockConfig.load` for editing, validation against the installed game and
+remapping targets. The display view has no save methods and leaves stored IDs,
+geometry and inventories untouched.
+
+**Read-only verification on StarMade 0.305.11 build 20261012_094029**
+
+On the local world0 installation, all 46 NPC blueprints streamed to completion.
+The 180 headers and streamed segments agreed on the counts for every retired
+and unknown ID. The backup resolved 9,841 blocks across 20 retired IDs.
+Only 39 instances of ID 287 in Trading Guild's Research Station lacked definitions.
+
+| Trading Guild blueprint | Active | Deprecated | Retired | Unknown |
+| --- | ---: | ---: | ---: | ---: |
+| B110-11 | 1,046 | 102 | 0 | 0 |
+| B190-21 | 32,098 | 7,772 | 2,970 | 0 |
+
+These are catalogue checks. A renderer still needs to load the corresponding assets.
+The installation tests in `test/config/BlockCatalogue.test.ts` exercise both
+blueprints when `STARMADE_TEST_DIR` points to a matching installation.
+
+**Explicit lookup for a single retired block**
 
 The stock catalogue dropped `LOCK_BOX` (ID 177). To label old blocks, pass an
 earlier catalogue explicitly. Both arguments below are independent installations.

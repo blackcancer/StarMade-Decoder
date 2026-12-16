@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.5.3 — 2026-12-16
+
+- Add [read-only historical block lookup](docs/API.md#historical-block-catalogue) with `BlockConfig.loadWithHistory(config)` and `current.withHistory(previous)`. Installed and custom definitions take priority.
+- Distinguish active, deprecated, retired and unknown blocks with `BlockCatalogue.resolveReference()`. Recover render metadata for older blueprints, including four renamed XML keys, without changing stored IDs.
+- Verify all 53 types in B110-11 and all 163 in B190-21 against StarMade 0.305.11. The local backup supplies nine retired types for 2,970 blocks in B190-21.
+
 ## 2.5.2 — 2026-12-14
 
 - Let `BlockConfig.resolveReference` use an optional earlier catalogue to identify retired blocks such as `LOCK_BOX` without changing the active definitions.

@@ -52,6 +52,7 @@
  */
 
 import fs from 'fs';
+import { BlockCatalogue, historicalKeys } from './BlockCatalogue.js';
 import path from 'path';
 import { XMLParser, XMLBuilder } from 'fast-xml-parser';
 import { customBlockPath, readCustomBlockFile, writeCustomBlockFile } from './CustomBlockFile.js';
@@ -1622,12 +1623,15 @@ export class BlockConfig {
    * @returns Immutable block configuration index.
    */
   static load(config: SMToolConfig): BlockConfig {
-    const vanillaPath    = path.join(config.paths.dataConfig, 'BlockConfig.xml');
-    const blockTypesPath = path.join(config.paths.dataConfig, 'BlockTypes.properties');
+    return BlockConfig._loadCurrent(config, BlockConfig._loadBlockTypes(path.join(config.paths.dataConfig, 'BlockTypes.properties')));
+  }
+
+  /** Shares one type mapping between the installation and its optional backup. */
+  private static _loadCurrent(config: SMToolConfig, typeIds: Map<string, number>): BlockConfig {
+    const vanillaPath = path.join(config.paths.dataConfig, 'BlockConfig.xml');
     if (!fs.existsSync(vanillaPath)) {
       throw new Error(`BlockConfig.xml not found: ${vanillaPath}`);
     }
-    const typeIds = BlockConfig._loadBlockTypes(blockTypesPath);
     const blocks  = BlockConfig._parseFile(vanillaPath, typeIds);
     const target = customBlockPath(config.paths.custom.blockConfig);
     const custom = readCustomBlockFile(target);
@@ -1635,6 +1639,27 @@ export class BlockConfig {
       for (const cb of BlockConfig._parseXml(custom.bytes.toString('utf8'), typeIds).values()) blocks.set(cb.id, cb);
     }
     return new BlockConfig([...blocks.values()], { target, revision: custom.revision });
+  }
+
+  /**
+   * Loads the current installation and its optional data/config/BACKUP/BlockConfig.xml
+   * as a read-only display catalogue. Only named backup entries with known IDs qualify.
+   */
+  static loadWithHistory(config: SMToolConfig): BlockCatalogue {
+    const dir = config.paths.dataConfig;
+    const types = BlockConfig._loadBlockTypes(path.join(dir, 'BlockTypes.properties'));
+    const current = BlockConfig._loadCurrent(config, types);
+    const backup = path.join(dir, 'BACKUP', 'BlockConfig.xml');
+    const keys = historicalKeys(types);
+    const previous = fs.existsSync(backup)
+      ? [...BlockConfig._parseFile(backup, keys).values()].filter(b => keys.get(b.xmlTypeName) === b.id)
+      : [];
+    return new BlockCatalogue(current, new BlockConfig(previous), types);
+  }
+
+  /** Uses an explicit older catalogue for display without changing the editable index. */
+  withHistory(previous: BlockConfig): BlockCatalogue {
+    return new BlockCatalogue(this, previous);
   }
 
   /**

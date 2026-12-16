@@ -104,6 +104,10 @@ const reloadedCatalogue = BlockConfig.fromXml(catalogue.toXml(), new Map([['CUST
 assert.equal(reloadedCatalogue.getById(9).hp, 250);
 assert.equal(config.resolveReference(9, catalogue).block, catalogue.getById(9));
 assert.equal(config.resolveReference(9).block, null);
+const display = config.withHistory(catalogue);
+assert.equal(display.resolveReference(9).status, 'retired');
+assert.equal(display.getElementInfoById(9).identity.name, 'Consumer Custom');
+assert.equal(config.getById(9), undefined);
 assert.match(catalogue.toBlockTypesProperties(), /=9/);
 const segment = new Segment(); segment.set(1, 2, 3, BlockState.create(9));
 const volume = BlockVolume.fromFiles([{...emptySmd3File(), segments: [segment.toData()]}], {config: catalogue});
@@ -214,7 +218,7 @@ console.log('Isolated production consumer exercised V2 auxiliary/domain classes 
     BlockState, Segment, BlockVolume, BlueprintModel, BlockDefinition, Inventory, ItemStack, InventoryLocation,
     describeMetaObject, type MetaObjectDetails, type MetaObjectProperties,
     BlueprintTemplate, parseSmtpl, writeSmtpl, type TemplatePiece,
-    type BlockDefinitionOptions, type InventoryCapacity, type InventoryReadOptions,
+    BlockConfig, type BlockCatalogue, type BlockResolution, type BlockDefinitionOptions, type InventoryCapacity, type InventoryReadOptions,
     SkinDocument, WorldSeedDocument, PersistentObjectDocument, SubtitleDocument, SystemNamesDocument, BlueprintModMappings,
     XmlConfigDocument, type XmlConfigValue, type FormatLimits, type PersistentObjectLimits, type ModMappingOptions,
     ControlElementMapper, type ControlElementMapperOptions, type NPCRoute,
@@ -257,6 +261,9 @@ function exportBlueprint(bytes: Buffer): BlueprintFileMap {
 void exportBlueprint;
 const definitionOptions: BlockDefinitionOptions = {id: 9, name: 'Typed custom', hp: 250};
 const definition = BlockDefinition.create(definitionOptions);
+const display: BlockCatalogue = BlockConfig.fromBlocks([]).withHistory(BlockConfig.fromBlocks([definition]));
+const resolution: BlockResolution = display.resolveReference(definition.id);
+void resolution;
 const state: BlockData = BlockState.create(definition.id);
 const segment = new Segment(); segment.set(0, 0, 0, state);
 // Structural input expected by renderer consumers, with no rendering calculations in the SDK.

@@ -10,6 +10,8 @@
 /**
  * index.ts — public exports for the config module
  */
+export { BlockCatalogue } from './BlockCatalogue.js';
+export type { BlockResolution } from './BlockCatalogue.js';
 export { SMToolConfig }         from './SMToolConfig.js';
 export type { SMToolConfigData, StarMadePaths } from './SMToolConfig.js';
 
